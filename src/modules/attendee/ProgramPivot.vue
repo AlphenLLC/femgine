@@ -2,9 +2,11 @@
 import { ref, computed } from 'vue'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const program = useProgramStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const filterMode = ref('all')
 
@@ -20,8 +22,8 @@ const filteredSlots = computed(() => {
 })
 
 function statusLabel(status) {
-  if (status === 'live') return 'şu an canlı'
-  if (status === 'past') return 'tamamlandı'
+  if (status === 'live') return t('program.statusLive')
+  if (status === 'past') return t('program.statusPast')
   return ''
 }
 
@@ -29,7 +31,7 @@ function handleToggleSave(slot) {
   const wasSaved = program.isBookmarked(slot.id)
   program.toggleBookmark(slot.id)
   ui.showToast(
-    wasSaved ? 'oturum kaydedilenlerden kaldırıldı' : 'oturum kaydedildi',
+    wasSaved ? t('program.toastUnsaved') : t('program.toastSaved'),
     'info',
     2000
   )
@@ -38,9 +40,9 @@ function handleToggleSave(slot) {
 async function handleReload() {
   try {
     await program.loadProgram()
-    ui.showToast('program güncellendi', 'success', 2000)
+    ui.showToast(t('program.toastUpdated'), 'success', 2000)
   } catch {
-    ui.showToast('program yenilenemedi, yerel kayıt gösteriliyor', 'warn')
+    ui.showToast(t('toast.programCache'), 'warn')
   }
 }
 </script>
@@ -48,14 +50,14 @@ async function handleReload() {
 <template>
   <section class="program-pivot">
     <div class="program-bar">
-      <div class="zune-tabs" role="tablist" aria-label="Program filtresi">
+      <div class="zune-tabs" role="tablist">
         <button
           type="button"
           class="zune-tab"
           :class="{ 'is-active': filterMode === 'all' }"
           @click="filterMode = 'all'"
         >
-          tümü
+          {{ t('common.all') }}
         </button>
         <button
           type="button"
@@ -63,7 +65,7 @@ async function handleReload() {
           :class="{ 'is-active': filterMode === 'upcoming' }"
           @click="filterMode = 'upcoming'"
         >
-          canlı ve gelecek
+          {{ t('program.liveAndUpcoming') }}
         </button>
         <button
           type="button"
@@ -71,7 +73,7 @@ async function handleReload() {
           :class="{ 'is-active': filterMode === 'saved' }"
           @click="filterMode = 'saved'"
         >
-          kaydedilenler ({{ program.bookmarkedIds.length }})
+          {{ t('program.saved', { n: program.bookmarkedIds.length }) }}
         </button>
       </div>
 
@@ -81,13 +83,13 @@ async function handleReload() {
         :disabled="program.loading"
         @click="handleReload"
       >
-        yenile
+        {{ t('common.refresh') }}
       </button>
     </div>
 
     <div v-if="filteredSlots.length === 0" class="zune-empty">
-      <strong>{{ filterMode === 'saved' ? 'henüz kayıtlı oturumunuz yok' : 'bu görünümde oturum yok' }}</strong>
-      {{ filterMode === 'saved' ? 'İlgilendiğiniz oturumların yanındaki yer imi simgesine dokunarak kendi programınızı oluşturabilirsiniz.' : 'Etkinlik akışı paylaşıldığında bu ekran kendiliğinden güncellenir.' }}
+      <strong>{{ filterMode === 'saved' ? t('program.emptySavedTitle') : t('program.emptyAllTitle') }}</strong>
+      {{ filterMode === 'saved' ? t('program.emptySavedDesc') : t('program.emptyAllDesc') }}
     </div>
 
     <div v-else class="slot-list">

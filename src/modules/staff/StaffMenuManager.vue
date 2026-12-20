@@ -1,23 +1,53 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
-
-const TOP_MODULES = [
-  { key: 'yaka-karti', label: 'yaka kartı', desc: 'katılımcı giriş QR kodu ve koltuk bilgisi' },
-  { key: 'program', label: 'program', desc: 'canlı oturum ve etkinlik akışı' },
-  { key: 'anket', label: 'anket', desc: 'canlı oylama ve anlık sonuçlar' },
-  { key: 'soru-cevap', label: 'soru-cevap', desc: 'sahneye soru gönderme ve oylama' },
-  { key: 'yemek', label: 'yemek', desc: 'tek kullanımlık yemek QR' }
-]
-
-const MENU_MODULES = [
-  { key: 'destek', label: 'destek', desc: 'kayıp eşya, ses/projeksiyon ve masa ping' },
-  { key: 'nabiz', label: 'nabız', desc: 'oturum sonu puanlama ve sertifika durumu' }
-]
+import { useI18n } from '@/i18n'
 
 const program = useProgramStore()
 const ui = useUiStore()
+const { t, locale } = useI18n()
+
+const TOP_MODULES = computed(() => [
+  {
+    key: 'yaka-karti',
+    label: t('pivot.yaka-karti'),
+    desc: locale.value === 'en' ? 'Attendee entrance QR code and seat assignment.' : 'katılımcı giriş QR kodu ve koltuk bilgisi'
+  },
+  {
+    key: 'program',
+    label: t('pivot.program'),
+    desc: locale.value === 'en' ? 'Live session indicator and event schedule.' : 'canlı oturum ve etkinlik akışı'
+  },
+  {
+    key: 'anket',
+    label: t('pivot.anket'),
+    desc: locale.value === 'en' ? 'Live voting and real-time poll results.' : 'canlı oylama ve anlık sonuçlar'
+  },
+  {
+    key: 'soru-cevap',
+    label: t('pivot.soru-cevap'),
+    desc: locale.value === 'en' ? 'Submit questions for speakers and upvote.' : 'sahneye soru gönderme ve oylama'
+  },
+  {
+    key: 'yemek',
+    label: t('pivot.yemek'),
+    desc: locale.value === 'en' ? 'Single-use meal QR pass.' : 'tek kullanımlık yemek QR'
+  }
+])
+
+const MENU_MODULES = computed(() => [
+  {
+    key: 'destek',
+    label: t('pivot.destek'),
+    desc: locale.value === 'en' ? 'Lost & found, audio/projection issues, and desk ping.' : 'kayıp eşya, ses/projeksiyon ve masa ping'
+  },
+  {
+    key: 'nabiz',
+    label: t('pivot.nabiz'),
+    desc: locale.value === 'en' ? 'Session ratings, pulse questions, and certificate status.' : 'oturum sonu puanlama ve sertifika durumu'
+  }
+])
 const savingKey = ref(null)
 
 async function toggleModule(key) {
@@ -46,11 +76,11 @@ async function toggleModule(key) {
 <template>
   <section class="staff-menus">
     <p class="staff-menus__intro">
-      bu etkinlikte katılımcıların göreceği sekmeleri buradan açıp kapatabilirsiniz. yaptığınız değişiklikler tüm katılımcılara anında yansır.
+      {{ t('staff.menusIntro') }}
     </p>
 
     <div class="menu-section">
-      <h3 class="zune-subhead">üst menü</h3>
+      <h3 class="zune-subhead">{{ t('staff.menusTop') }}</h3>
       <div class="menu-rows">
         <button
           v-for="mod in TOP_MODULES"
@@ -77,7 +107,7 @@ async function toggleModule(key) {
     <div class="zune-rule" />
 
     <div class="menu-section">
-      <h3 class="zune-subhead">ek araçlar</h3>
+      <h3 class="zune-subhead">{{ t('staff.menusSide') }}</h3>
       <div class="menu-rows">
         <button
           v-for="mod in MENU_MODULES"
@@ -101,10 +131,10 @@ async function toggleModule(key) {
 
         <div class="menu-toggle-row menu-toggle-row--locked">
           <span>
-            <strong>ayarlar</strong>
-            <small>lütfen insanların ayarları ile oynamayınız.</small>
+            <strong>{{ t('pivot.ayarlar') }}</strong>
+            <small>{{ t('staff.menusSettingsDesc') }}</small>
           </span>
-          <span class="zune-label">her zaman açık</span>
+          <span class="zune-label">{{ t('staff.alwaysOn') }}</span>
         </div>
       </div>
     </div>

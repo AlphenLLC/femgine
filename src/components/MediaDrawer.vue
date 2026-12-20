@@ -1,11 +1,13 @@
 <script setup>
 import { useUiStore } from '@/stores/uiStore'
 import { useProgramStore } from '@/stores/programStore'
+import { useI18n } from '@/i18n'
 
 const emit = defineEmits(['go-program'])
 
 const ui = useUiStore()
 const program = useProgramStore()
+const { t } = useI18n()
 
 function jumpToProgram() {
   ui.toggleMediaDrawer(false)
@@ -26,23 +28,23 @@ function jumpToProgram() {
             <div class="zune-drawer__meta">
               <span class="zune-tag zune-tag--live">
                 <span class="zune-live-sq" />
-                şu an canlı
+                {{ t('drawer.liveNow') }}
               </span>
               <span class="zune-label zune-num">{{ program.liveSlot.time_label }}</span>
             </div>
             <h3 class="zune-drawer__title">{{ program.liveSlot.title }}</h3>
             <p class="zune-drawer__sub">
-              {{ program.liveSlot.speaker || 'MedAB Konuşmacısı' }} — {{ program.liveSlot.room }}
+              {{ program.liveSlot.speaker || 'MedAB' }} — {{ program.liveSlot.room }}
             </p>
           </div>
 
           <div v-else class="zune-drawer__empty">
-            <span class="zune-label">şu an canlı oturum yok</span>
-            <p class="zune-drawer__sub">Yeni bir oturum başladığında bu alan kendiliğinden güncellenir.</p>
+            <span class="zune-label">{{ t('drawer.noLive') }}</span>
+            <p class="zune-drawer__sub">{{ t('drawer.noLiveDesc') }}</p>
           </div>
 
           <div v-if="program.nextSlot" class="zune-drawer__next">
-            <span class="zune-label">sıradaki</span>
+            <span class="zune-label">{{ t('drawer.upNext') }}</span>
             <span class="zune-drawer__next-title">{{ program.nextSlot.title }}</span>
             <span class="zune-label zune-num">
               {{ program.nextSlot.time_label }} · {{ program.nextSlot.room }}
@@ -51,17 +53,17 @@ function jumpToProgram() {
 
           <div class="zune-drawer__actions">
             <button type="button" class="zune-action" @click="jumpToProgram">
-              programı aç
+              {{ t('drawer.openProgram') }}
             </button>
             <button type="button" class="zune-action zune-action--muted" @click="ui.openLockScreen()">
-              kilit ekranı
+              {{ t('drawer.lockScreen') }}
             </button>
             <button
               type="button"
               class="zune-action zune-action--muted"
               @click="ui.toggleMediaDrawer(false)"
             >
-              kapat
+              {{ t('common.close') }}
             </button>
           </div>
         </div>

@@ -9,9 +9,11 @@ import {
 } from '@/services/programService'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const program = useProgramStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const busyId = ref(null)
 const editingId = ref(null)
@@ -134,14 +136,14 @@ async function handleDelete(slot) {
   <section class="staff-program">
     <form class="slot-form" @submit.prevent="handleSaveSlot">
       <div class="slot-form__head">
-        <h3 class="zune-subhead">{{ editingId ? 'oturumu düzenle' : 'yeni oturum ekle' }}</h3>
+        <h3 class="zune-subhead">{{ editingId ? t('staff.editSlot') : t('staff.addSlot') }}</h3>
         <button
           v-if="editingId"
           type="button"
           class="zune-action zune-action--muted"
           @click="resetForm"
         >
-          vazgeç
+          {{ t('common.cancel') }}
         </button>
       </div>
 
@@ -185,7 +187,7 @@ async function handleDelete(slot) {
           class="zune-btn zune-btn--primary"
           :disabled="busyId === 'form'"
         >
-          {{ editingId ? 'değişiklikleri kaydet' : 'oturumu ekle' }}
+          {{ editingId ? t('staff.saveChanges') : t('staff.saveSlot') }}
         </button>
       </div>
     </form>
@@ -230,7 +232,7 @@ async function handleDelete(slot) {
             :disabled="slot.status === 'live' || busyId === slot.id"
             @click="handleSetLive(slot)"
           >
-            {{ slot.status === 'live' ? 'canlıda' : 'şu an canlı yap' }}
+            {{ slot.status === 'live' ? t('staff.isLive') : t('staff.setLive') }}
           </button>
 
           <button

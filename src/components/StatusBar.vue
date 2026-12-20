@@ -3,6 +3,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { useUiStore } from '@/stores/uiStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
 import { useProgramStore } from '@/stores/programStore'
+import { useI18n } from '@/i18n'
 
 defineProps({
   showLockAction: {
@@ -24,6 +25,7 @@ const emit = defineEmits(['open-queue'])
 const ui = useUiStore()
 const queue = useOfflineQueueStore()
 const program = useProgramStore()
+const { t } = useI18n()
 
 const timeText = ref('')
 let timer = null
@@ -53,17 +55,16 @@ onUnmounted(() => {
         <span v-if="titleOverride" class="zune-status__label">{{ titleOverride }}</span>
 
         <span v-if="!queue.isOnline" class="zune-status__label zune-status__label--warn">
-          çevrimdışı
+          {{ t('common.offline') }}
         </span>
 
         <button
           v-if="queue.pendingCount > 0"
           type="button"
           class="zune-status__queue zune-num"
-          title="Bekleyen çevrimdışı işlemler"
           @click="emit('open-queue')"
         >
-          kuyruk {{ queue.pendingCount }}
+          {{ t('common.queueCount', { n: queue.pendingCount }) }}
         </button>
 
         <button
@@ -71,7 +72,7 @@ onUnmounted(() => {
           type="button"
           class="zune-status__ticker"
           :aria-expanded="ui.isMediaDrawerOpen"
-          title="Canlı oturum bilgisi"
+          :title="t('status.liveDrawer')"
           @click="ui.toggleMediaDrawer()"
         >
           <span class="zune-live-sq" />
@@ -84,8 +85,8 @@ onUnmounted(() => {
           v-if="showLockAction"
           type="button"
           class="zune-status__lock"
-          title="Kilit ekranı"
-          aria-label="Kilit ekranı"
+          :title="t('status.lock')"
+          :aria-label="t('status.lock')"
           @click="ui.openLockScreen()"
         >
           <svg width="11" height="12" viewBox="0 0 12 13" fill="none" aria-hidden="true">

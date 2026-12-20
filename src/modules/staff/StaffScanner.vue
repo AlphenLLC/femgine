@@ -3,11 +3,13 @@ import { ref, watch, onUnmounted } from 'vue'
 import { fetchRegistrationByToken, verifyQrCheckin, claimMealCoupon } from '@/services/qrService'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const AUTO_APPROVE_KEY = 'medab_staff_qr_auto_approve_v1'
 
 const queue = useOfflineQueueStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const scanMode = ref('checkin') // 'checkin' | 'meal'
 const autoApprove = ref(
@@ -272,8 +274,8 @@ onUnmounted(stopCamera)
         :class="{ 'is-active': scanMode === 'checkin' }"
         @click="scanMode = 'checkin'; lastResult = null"
       >
-        <strong>kapı yoklama qr</strong>
-        <span>giriş kontrolü</span>
+        <strong>{{ t('staff.scanCheckin') }}</strong>
+        <span>{{ t('staff.scanCheckinSub') }}</span>
       </button>
       <button
         type="button"
@@ -281,8 +283,8 @@ onUnmounted(stopCamera)
         :class="{ 'is-active': scanMode === 'meal' }"
         @click="scanMode = 'meal'; lastResult = null"
       >
-        <strong>yemek kuponu qr</strong>
-        <span>tek kullanımlık düşüm</span>
+        <strong>{{ t('staff.scanMeal') }}</strong>
+        <span>{{ t('staff.scanMealSub') }}</span>
       </button>
     </div>
 
@@ -293,9 +295,9 @@ onUnmounted(stopCamera)
       @click="autoApprove = !autoApprove"
     >
       <span>
-        <strong>otomatik onay</strong>
+        <strong>{{ t('staff.autoApprove') }}</strong>
         <small>
-          {{ autoApprove ? 'Okutulan QR kodları doğrudan onaylanır.' : 'Okuttuğunuzda önce katılımcının bilgilerini görüp onaylarsınız.' }}
+          {{ autoApprove ? t('staff.autoApproveOn') : t('staff.autoApproveOff') }}
         </small>
       </span>
       <span class="zune-switch" :class="{ 'is-on': autoApprove }">
@@ -310,7 +312,7 @@ onUnmounted(stopCamera)
         :class="cameraActive ? 'zune-btn--danger' : 'zune-btn--primary'"
         @click="cameraActive ? stopCamera() : startCamera()"
       >
-        {{ cameraActive ? 'kamerayı durdur' : 'kamerayı başlat' }}
+        {{ cameraActive ? t('staff.stopCam') : t('staff.startCam') }}
       </button>
     </div>
 
@@ -334,7 +336,7 @@ onUnmounted(stopCamera)
         class="zune-btn zune-btn--primary"
         :disabled="processing || !manualCode.trim()"
       >
-        {{ processing ? 'kontrol ediliyor...' : autoApprove ? 'onayla' : 'sorgula' }}
+        {{ processing ? '...' : autoApprove ? t('staff.approve') : t('staff.lookup') }}
       </button>
     </form>
 
@@ -394,8 +396,8 @@ onUnmounted(stopCamera)
 
             <p class="zune-confirm__question">
               {{ pendingConfirm.mode === 'checkin'
-                ? 'Bilgiler doğruysa kapı girişini onaylayın. Katılımcının ekranı anında güncellenir.'
-                : 'Bilgiler doğruysa yemek kuponunu onaylayın. Katılımcının ekranı anında güncellenir.' }}
+                ? t('staff.confirmCheckinQ')
+                : t('staff.confirmMealQ') }}
             </p>
 
             <div class="zune-confirm__actions">
@@ -405,7 +407,7 @@ onUnmounted(stopCamera)
                 :disabled="processing"
                 @click="confirmPending"
               >
-                {{ processing ? 'onaylanıyor...' : 'evet, onayla' }}
+                {{ processing ? '...' : t('staff.confirmYes') }}
               </button>
               <button
                 type="button"
@@ -413,7 +415,7 @@ onUnmounted(stopCamera)
                 :disabled="processing"
                 @click="cancelConfirm"
               >
-                iptal
+                {{ t('staff.confirmCancel') }}
               </button>
             </div>
           </div>

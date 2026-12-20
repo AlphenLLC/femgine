@@ -3,9 +3,11 @@ import { ref, computed, onMounted } from 'vue'
 import { fetchRegistrations, verifyQrCheckin, claimMealCoupon } from '@/services/qrService'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const program = useProgramStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const registrations = ref([])
 const loading = ref(false)
@@ -78,7 +80,7 @@ onMounted(load)
         v-model="query"
         class="zune-input att-search"
         type="search"
-        placeholder="ad, grup, koltuk veya kod ara..."
+        :placeholder="t('staff.searchPlaceholder')"
       />
 
       <div class="att-bar-right">
@@ -89,7 +91,7 @@ onMounted(load)
             :class="{ 'is-active': filter === 'all' }"
             @click="filter = 'all'"
           >
-            tümü ({{ registrations.length }})
+            {{ t('common.all') }} ({{ registrations.length }})
           </button>
           <button
             type="button"
@@ -97,12 +99,12 @@ onMounted(load)
             :class="{ 'is-active': filter === 'pending' }"
             @click="filter = 'pending'"
           >
-            bekleyen ({{ registrations.length - checkedInCount }})
+            {{ t('staff.pending') }} ({{ registrations.length - checkedInCount }})
           </button>
         </div>
 
         <button type="button" class="zune-action zune-action--muted" @click="load">
-          yenile
+          {{ t('common.refresh') }}
         </button>
       </div>
     </div>
@@ -130,7 +132,7 @@ onMounted(load)
 
         <div class="att-row__actions">
           <span v-if="reg.checked_in_at" class="zune-tag zune-tag--ok">
-            giriş onaylı
+            {{ t('staff.checkedInBadge') }}
           </span>
           <button
             v-else
@@ -139,11 +141,11 @@ onMounted(load)
             :disabled="busyId === reg.id"
             @click="handleManualCheckin(reg)"
           >
-            girişi onayla
+            {{ t('staff.approveCheckin') }}
           </button>
 
           <span v-if="reg.meal_claimed_at" class="zune-tag zune-tag--warn">
-            yemek aldı
+            {{ t('staff.mealClaimedBadge') }}
           </span>
           <button
             v-else
@@ -152,7 +154,7 @@ onMounted(load)
             :disabled="busyId === `meal-${reg.id}`"
             @click="handleManualMeal(reg)"
           >
-            yemek düş
+            {{ t('staff.claimMeal') }}
           </button>
         </div>
       </article>

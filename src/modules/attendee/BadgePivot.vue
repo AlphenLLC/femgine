@@ -2,10 +2,12 @@
 import { ref, computed } from 'vue'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 import QrMatrix from '@/components/QrMatrix.vue'
 
 const session = useSessionStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const brightMode = ref(false)
 const showBindForm = ref(false)
@@ -29,7 +31,7 @@ async function handleBindToken() {
   try {
     await session.bindAttendeeToken(tokenInput.value)
     showBindForm.value = false
-    ui.showToast('yaka kartı doğrulandı ve kaydedildi', 'success')
+    ui.showToast(t('badge.toastBound'), 'success')
   } catch (err) {
     ui.showToast(err?.message || 'yaka kartı kodu doğrulanamadı', 'error')
   }
@@ -38,9 +40,9 @@ async function handleBindToken() {
 async function handleRefresh() {
   try {
     await session.refreshRegistration()
-    ui.showToast('yaka kartı durumu güncellendi', 'info')
+    ui.showToast(t('badge.toastRefreshed'), 'info')
   } catch {
-    ui.showToast('bağlantı yok, yerel kayıt gösteriliyor', 'warn')
+    ui.showToast(t('badge.toastOfflineCache'), 'warn')
   }
 }
 </script>
@@ -51,38 +53,38 @@ async function handleRefresh() {
       <div class="badge-identity">
         <h2 class="badge-name">{{ reg.full_name }}</h2>
         <div class="badge-subrow">
-          <span>{{ reg.group_label || 'medab katılımcısı' }}</span>
+          <span>{{ reg.group_label || t('badge.defaultGroup') }}</span>
           <span
             class="zune-tag"
             :class="reg.checked_in_at ? 'zune-tag--ok' : 'zune-tag--live'"
           >
             <span v-if="!reg.checked_in_at" class="zune-live-sq" />
-            {{ reg.checked_in_at ? `giriş onaylandı · ${formattedCheckinTime}` : 'kapı onayı bekliyor' }}
+            {{ reg.checked_in_at ? t('badge.checkedInAt', { time: formattedCheckinTime }) : t('badge.pendingCheckin') }}
           </span>
         </div>
       </div>
 
       <div class="badge-specs">
         <div class="spec-item">
-          <span class="zune-label">salon / koltuk</span>
+          <span class="zune-label">{{ t('badge.seatLabel') }}</span>
           <span class="spec-val">{{ reg.seat_label || 'Ana Salon' }}</span>
         </div>
         <div class="spec-item">
-          <span class="zune-label">giriş kodu</span>
+          <span class="zune-label">{{ t('badge.codeLabel') }}</span>
           <span class="spec-val zune-num">{{ reg.checkin_token }}</span>
         </div>
       </div>
 
       <div class="badge-qr">
-        <QrMatrix :value="reg.checkin_token" :size="224" label="Kapı giriş QR kodu" />
+        <QrMatrix :value="reg.checkin_token" :size="224" label="Check-in QR" />
         <p class="badge-hint">
-          etkinlik kapısında yaka kartınızı okutmak için bu qr kodu kullanın.
+          {{ t('badge.qrHint') }}
         </p>
       </div>
 
       <div class="badge-actions">
         <button type="button" class="zune-btn zune-btn--primary" @click="brightMode = true">
-          parlak qr
+          {{ t('badge.brightQr') }}
         </button>
         <button
           type="button"
@@ -90,19 +92,19 @@ async function handleRefresh() {
           :disabled="session.loadingRegistration"
           @click="handleRefresh"
         >
-          yenile
+          {{ t('common.refresh') }}
         </button>
         <button
           type="button"
           class="zune-action zune-action--muted"
           @click="showBindForm = !showBindForm"
         >
-          {{ showBindForm ? 'vazgeç' : 'kod değiştir' }}
+          {{ showBindForm ? t('common.cancel') : t('badge.changeCode') }}
         </button>
       </div>
 
       <form v-if="showBindForm" class="bind-inline" @submit.prevent="handleBindToken">
-        <label class="zune-label" for="badge-token-switch">farklı katılımcı kodu</label>
+        <label class="zune-label" for="badge-token-switch">{{ t('badge.switchLabel') }}</label>
         <div class="bind-inline__row">
           <input
             id="badge-token-switch"
@@ -111,22 +113,22 @@ async function handleRefresh() {
             type="text"
             placeholder="MEDAB-CHK-1001"
           />
-          <button type="submit" class="zune-btn zune-btn--primary zune-btn--sm">kaydet</button>
+          <button type="submit" class="zune-btn zune-btn--primary zune-btn--sm">{{ t('common.save') }}</button>
         </div>
       </form>
     </template>
 
     <div v-else class="badge-empty">
-      <h2 class="zune-heading">yaka kartınızı bağlayın</h2>
+      <h2 class="zune-heading">{{ t('badge.bindTitle') }}</h2>
       <p class="badge-empty__desc">
-        Kayıt onayında size verilen katılımcı kodunu girin. Yaka kartınız, yemek kuponunuz ve etkinlik araçlarınız bu cihazda hazırlanır.
+        {{ t('badge.bindDesc') }}
       </p>
       <form class="bind-form" @submit.prevent="handleBindToken">
         <input
           v-model="tokenInput"
           class="zune-input zune-num"
           type="text"
-          placeholder="Katılımcı kodu (ör. MEDAB-CHK-1001)"
+          :placeholder="t('badge.bindPlaceholder')"
           autocomplete="off"
         />
         <div>
@@ -135,7 +137,7 @@ async function handleRefresh() {
             class="zune-btn zune-btn--primary"
             :disabled="session.loadingRegistration"
           >
-            {{ session.loadingRegistration ? 'kontrol ediliyor...' : 'devam et' }}
+            {{ session.loadingRegistration ? t('badge.checking') : t('badge.continue') }}
           </button>
         </div>
       </form>
@@ -147,16 +149,15 @@ async function handleRefresh() {
       class="bright-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Parlak QR Modu"
       @click="brightMode = false"
     >
       <div class="bright-overlay__card" @click.stop>
         <div class="bright-overlay__title">{{ reg.full_name }}</div>
-        <div class="bright-overlay__sub">{{ reg.seat_label || 'Ana Salon' }} · kapı girişi</div>
-        <QrMatrix :value="reg.checkin_token" :size="272" :bright="true" label="Parlak giriş QR" />
+        <div class="bright-overlay__sub">{{ t('badge.brightSub', { seat: reg.seat_label || 'Ana Salon' }) }}</div>
+        <QrMatrix :value="reg.checkin_token" :size="272" :bright="true" label="Bright QR" />
         <div class="bright-overlay__code zune-num">{{ reg.checkin_token }}</div>
         <button type="button" class="bright-overlay__close" @click="brightMode = false">
-          kapat
+          {{ t('common.close') }}
         </button>
       </div>
     </div>

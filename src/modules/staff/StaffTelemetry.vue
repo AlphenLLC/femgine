@@ -3,9 +3,11 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { fetchRegistrations, fetchAuditLogs, subscribeAuditLogs } from '@/services/qrService'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const program = useProgramStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const registrations = ref([])
 const logs = ref([])
@@ -71,33 +73,33 @@ onUnmounted(() => {
   <section class="staff-telemetry">
     <div class="kpi-grid">
       <article class="kpi-item">
-        <span class="zune-label">giriş yoklaması</span>
+        <span class="zune-label">{{ t('staff.telemetryCheckin') }}</span>
         <div class="kpi-num zune-num">{{ checkedInCount }} / {{ totalRegistrations }}</div>
         <div class="kpi-track">
           <div class="kpi-track__fill" :style="{ width: `${checkinPct}%` }" />
         </div>
-        <span class="zune-label zune-num">%{{ checkinPct }} katılım</span>
+        <span class="zune-label zune-num">%{{ checkinPct }}</span>
       </article>
 
       <article class="kpi-item">
-        <span class="zune-label">yemek dağıtımı</span>
+        <span class="zune-label">{{ t('staff.telemetryMeal') }}</span>
         <div class="kpi-num zune-num">{{ mealClaimedCount }} / {{ totalRegistrations }}</div>
         <div class="kpi-track">
           <div class="kpi-track__fill" :style="{ width: `${mealPct}%` }" />
         </div>
-        <span class="zune-label zune-num">%{{ mealPct }} kullanıldı</span>
+        <span class="zune-label zune-num">%{{ mealPct }}</span>
       </article>
 
       <article class="kpi-item kpi-item--live">
         <span class="zune-tag zune-tag--live">
           <span class="zune-live-sq" />
-          canlı oturum
+          {{ t('staff.telemetryLive') }}
         </span>
         <div class="kpi-live-title">
-          {{ program.liveSlot?.title || 'canlı oturum yok' }}
+          {{ program.liveSlot?.title || '—' }}
         </div>
         <span class="zune-label zune-num">
-          {{ program.liveSlot ? `${program.liveSlot.time_label} · ${program.liveSlot.room}` : 'program sekmesinden seçin' }}
+          {{ program.liveSlot ? `${program.liveSlot.time_label} · ${program.liveSlot.room}` : '—' }}
         </span>
       </article>
     </div>
@@ -105,14 +107,14 @@ onUnmounted(() => {
     <div class="zune-rule" />
 
     <div class="log-head">
-      <h3 class="zune-subhead">işlem kayıtları</h3>
+      <h3 class="zune-subhead">{{ t('staff.telemetryLogs') }}</h3>
       <button
         type="button"
         class="zune-action zune-action--muted"
         :disabled="loading"
         @click="load()"
       >
-        yenile
+        {{ t('common.refresh') }}
       </button>
     </div>
 

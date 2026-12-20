@@ -5,6 +5,7 @@ import { useProgramStore } from '@/stores/programStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const VOTED_STORAGE_KEY = 'medab_voted_polls_v1'
 
@@ -12,6 +13,7 @@ const program = useProgramStore()
 const session = useSessionStore()
 const queue = useOfflineQueueStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const polls = ref([])
 const loading = ref(false)
@@ -154,9 +156,9 @@ onUnmounted(() => {
 <template>
   <section class="poll-pivot">
     <div v-if="!session.isAttendeeVerified" class="zune-gate">
-      <h2 class="zune-heading">önce giriş yapın</h2>
+      <h2 class="zune-heading">{{ t('common.loginRequired') }}</h2>
       <p class="zune-gate__desc">
-        Canlı anketleri görmek ve oy vermek için önce yaka kartı kodunuzu girmeniz gerekiyor.
+        {{ t('poll.gateDesc') }}
       </p>
       <div>
         <button
@@ -164,18 +166,18 @@ onUnmounted(() => {
           class="zune-btn zune-btn--primary"
           @click="ui.setActivePivot('yaka-karti')"
         >
-          giriş ekranına git
+          {{ t('common.goLogin') }}
         </button>
       </div>
     </div>
 
     <div v-else-if="loading && polls.length === 0" class="zune-empty">
-      <strong>anketler hazırlanıyor</strong>
+      <strong>{{ t('poll.loading') }}</strong>
     </div>
 
     <div v-else-if="polls.length === 0" class="zune-empty">
-      <strong>şu an açık anket yok</strong>
-      Yeni bir anket başlatıldığında sayfayı yenilemeden burada göreceksiniz.
+      <strong>{{ t('poll.emptyTitle') }}</strong>
+      {{ t('poll.emptyDesc') }}
     </div>
 
     <article
@@ -189,9 +191,9 @@ onUnmounted(() => {
           :class="poll.is_closed ? '' : 'zune-tag--live'"
         >
           <span v-if="poll.is_active && !poll.is_closed" class="zune-live-sq" />
-          {{ poll.is_closed ? 'sonuçlandı' : 'canlı anket' }}
+          {{ poll.is_closed ? t('poll.closed') : t('poll.live') }}
         </span>
-        <span class="zune-label zune-num">{{ totalVotes(poll) }} oy</span>
+        <span class="zune-label zune-num">{{ t('poll.votes', { n: totalVotes(poll) }) }}</span>
       </div>
 
       <h2 class="poll-item__question">{{ poll.question }}</h2>
@@ -223,7 +225,7 @@ onUnmounted(() => {
       </div>
 
       <p v-if="votedMap[poll.id]" class="poll-item__foot">
-        Oyunuz alındı. Yeni oylar geldikçe sonuçlar kendiliğinden güncellenir.
+        {{ t('poll.votedFoot') }}
       </p>
     </article>
   </section>

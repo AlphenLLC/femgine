@@ -1,7 +1,9 @@
 <script setup>
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const ui = useUiStore()
+const { t } = useI18n()
 </script>
 
 <template>
@@ -17,7 +19,7 @@ const ui = useUiStore()
       >
         <span class="zune-banner__inner">
           <span class="zune-banner__msg">{{ toast.message }}</span>
-          <span class="zune-banner__dismiss" aria-hidden="true">kapat</span>
+          <span class="zune-banner__dismiss" aria-hidden="true">{{ t('common.close') }}</span>
         </span>
       </button>
     </transition-group>

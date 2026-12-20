@@ -10,6 +10,7 @@ import { useProgramStore } from '@/stores/programStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const PULSE_STORAGE_KEY = 'medab_pulse_ratings_v1'
 const CUSTOM_ANS_KEY = 'medab_pulse_custom_answers_v1'
@@ -18,6 +19,7 @@ const program = useProgramStore()
 const session = useSessionStore()
 const queue = useOfflineQueueStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 // Oturum puanlama durumu
 const ratings = ref(loadJson(PULSE_STORAGE_KEY, {}))
@@ -91,18 +93,18 @@ const attendanceCriteria = computed(() => {
   if (cfg.value.require_checkin) {
     items.push({
       key: 'checkin',
-      label: 'kapı qr giriş yoklaması',
+      label: t('pulse.critCheckin'),
       done: isCheckedIn.value,
-      statusText: isCheckedIn.value ? 'onaylandı' : 'bekliyor',
+      statusText: isCheckedIn.value ? t('pulse.approved') : t('pulse.waiting'),
       ratio: isCheckedIn.value ? 1 : 0
     })
   }
   if (cfg.value.require_meal) {
     items.push({
       key: 'meal',
-      label: 'yemek / ikram yoklaması',
+      label: t('pulse.critMeal'),
       done: isMealClaimed.value,
-      statusText: isMealClaimed.value ? 'tamamlandı' : 'bekliyor',
+      statusText: isMealClaimed.value ? t('pulse.done') : t('pulse.waiting'),
       ratio: isMealClaimed.value ? 1 : 0
     })
   }
@@ -111,7 +113,7 @@ const attendanceCriteria = computed(() => {
     const done = ratedCount.value >= req
     items.push({
       key: 'sessions',
-      label: 'oturum sonu değerlendirme',
+      label: t('pulse.critSessions'),
       done,
       statusText: `${Math.min(ratedCount.value, req)} / ${req}`,
       ratio: Math.min(1, ratedCount.value / req)
@@ -122,7 +124,7 @@ const attendanceCriteria = computed(() => {
     const done = customAnsweredCount.value >= req
     items.push({
       key: 'custom',
-      label: 'nabız sorusu yanıtı',
+      label: t('pulse.critCustom'),
       done,
       statusText: `${Math.min(customAnsweredCount.value, req)} / ${req}`,
       ratio: Math.min(1, customAnsweredCount.value / req)
@@ -295,9 +297,9 @@ onUnmounted(() => {
 <template>
   <section class="pulse-pivot">
     <div v-if="!session.isAttendeeVerified" class="zune-gate">
-      <h2 class="zune-heading">önce giriş yapın</h2>
+      <h2 class="zune-heading">{{ t('common.loginRequired') }}</h2>
       <p class="zune-gate__desc">
-        Oturumları puanlamak ve katılım durumunuzu takip etmek için önce yaka kartı kodunuzu girmeniz gerekiyor.
+        {{ t('pulse.gateDesc') }}
       </p>
       <div>
         <button
@@ -305,7 +307,7 @@ onUnmounted(() => {
           class="zune-btn zune-btn--primary"
           @click="ui.setActivePivot('yaka-karti')"
         >
-          giriş ekranına git
+          {{ t('common.goLogin') }}
         </button>
       </div>
     </div>
@@ -315,9 +317,9 @@ onUnmounted(() => {
       <div v-if="cfg.show_certificate_card" class="cert-summary">
         <div class="cert-summary__top">
           <div>
-            <span class="zune-label">katılım ve sertifika durumu</span>
+            <span class="zune-label">{{ t('pulse.certLabel') }}</span>
             <h2 class="zune-heading">
-              {{ certProgress >= 100 ? 'sertifikanız için tüm adımlar tamam' : 'katılım adımlarınız devam ediyor' }}
+              {{ certProgress >= 100 ? t('pulse.certReady') : t('pulse.certProgress') }}
             </h2>
           </div>
           <span class="cert-pct zune-num">{{ certProgress }}%</span>
@@ -335,22 +337,22 @@ onUnmounted(() => {
             </span>
           </div>
         </div>
-        <p v-else class="zune-label">bu etkinlik için ek katılım koşulu tanımlanmamış.</p>
+        <p v-else class="zune-label">{{ t('pulse.noCriteria') }}</p>
 
         <div class="zune-rule" />
       </div>
 
       <!-- Staff Tarafından Eklenen Özel Nabız Soruları -->
       <div v-if="customQuestions.length > 0" class="custom-section">
-        <h3 class="zune-subhead">etkinlik nabız soruları</h3>
+        <h3 class="zune-subhead">{{ t('pulse.customTitle') }}</h3>
 
         <article v-for="q in customQuestions" :key="q.id" class="pulse-row">
           <div class="pulse-row__meta">
             <span class="zune-label">
-              {{ q.is_required ? 'zorunlu soru' : 'geri bildirim' }}
+              {{ q.is_required ? t('pulse.requiredQ') : t('pulse.feedbackQ') }}
             </span>
             <span v-if="savedCustomAnswers[q.id]" class="zune-tag zune-tag--ok zune-num">
-              yanıtlandı
+              {{ t('pulse.answered') }}
               <template v-if="savedCustomAnswers[q.id].rating">
                 · {{ savedCustomAnswers[q.id].rating }}/5
               </template>
@@ -361,7 +363,7 @@ onUnmounted(() => {
 
           <!-- 5'li Puanlı Soru -->
           <template v-if="q.question_type === 'rating_5'">
-            <div class="rating-strip" role="group" aria-label="1 ile 5 arası puan">
+            <div class="rating-strip" role="group">
               <button
                 v-for="n in 5"
                 :key="n"
@@ -379,7 +381,7 @@ onUnmounted(() => {
                 class="zune-input"
                 type="text"
                 maxlength="300"
-                placeholder="kısa not (isteğe bağlı)"
+                :placeholder="t('pulse.optionalNote')"
                 @input="customTextDrafts[q.id] = $event.target.value"
               />
               <button
@@ -388,7 +390,7 @@ onUnmounted(() => {
                 :disabled="savingQuestionId === q.id"
                 @click="handleSaveCustomAnswer(q)"
               >
-                {{ savingQuestionId === q.id ? '...' : 'gönder' }}
+                {{ savingQuestionId === q.id ? '...' : t('common.send') }}
               </button>
             </div>
           </template>
@@ -399,7 +401,7 @@ onUnmounted(() => {
               :value="currentCustomText(q.id)"
               class="zune-textarea"
               maxlength="600"
-              placeholder="görüşünüzü yazın..."
+              :placeholder="t('pulse.openPlaceholder')"
               @input="customTextDrafts[q.id] = $event.target.value"
             />
             <div class="custom-submit-row">
@@ -409,7 +411,7 @@ onUnmounted(() => {
                 :disabled="savingQuestionId === q.id"
                 @click="handleSaveCustomAnswer(q)"
               >
-                {{ savingQuestionId === q.id ? '...' : 'yanıtı gönder' }}
+                {{ savingQuestionId === q.id ? '...' : t('pulse.sendAnswer') }}
               </button>
             </div>
           </template>
@@ -435,7 +437,7 @@ onUnmounted(() => {
                 :disabled="savingQuestionId === q.id"
                 @click="handleSaveCustomAnswer(q)"
               >
-                {{ savingQuestionId === q.id ? '...' : 'seçimi gönder' }}
+                {{ savingQuestionId === q.id ? '...' : t('pulse.sendChoice') }}
               </button>
             </div>
           </template>
@@ -445,11 +447,11 @@ onUnmounted(() => {
       </div>
 
       <!-- Oturum Sonu Puanlama -->
-      <h3 class="zune-subhead">oturum sonu puanlama</h3>
+      <h3 class="zune-subhead">{{ t('pulse.sessionsTitle') }}</h3>
 
       <div v-if="ratableSlots.length === 0" class="zune-empty">
-        <strong>henüz puanlanacak oturum yok</strong>
-        Oturumlar başladığında veya sona erdiğinde değerlendirme alanı burada açılır.
+        <strong>{{ t('pulse.sessionsEmptyTitle') }}</strong>
+        {{ t('pulse.sessionsEmptyDesc') }}
       </div>
 
       <div v-else class="pulse-list">
@@ -457,14 +459,14 @@ onUnmounted(() => {
           <div class="pulse-row__meta">
             <span class="zune-label zune-num">{{ slot.time_label }}</span>
             <span v-if="ratings[slot.id]" class="zune-tag zune-tag--ok zune-num">
-              puanlandı · {{ ratings[slot.id].rating }}/5
+              {{ t('pulse.rated') }} · {{ ratings[slot.id].rating }}/5
             </span>
           </div>
 
           <h4 class="pulse-row__title">{{ slot.title }}</h4>
-          <p class="pulse-row__speaker">{{ slot.speaker || 'MedAB Konuşmacısı' }}</p>
+          <p class="pulse-row__speaker">{{ slot.speaker || 'MedAB' }}</p>
 
-          <div class="rating-strip" role="group" aria-label="1 ile 5 arası puan">
+          <div class="rating-strip" role="group">
             <button
               v-for="n in 5"
               :key="n"
@@ -483,7 +485,7 @@ onUnmounted(() => {
               class="zune-input"
               type="text"
               maxlength="240"
-              :placeholder="ratings[slot.id]?.comment || 'kısa not (isteğe bağlı)'"
+              :placeholder="ratings[slot.id]?.comment || t('pulse.optionalNote')"
             />
             <button
               type="button"
@@ -491,7 +493,7 @@ onUnmounted(() => {
               :disabled="savingSlotId === slot.id"
               @click="handleSavePulse(slot)"
             >
-              {{ savingSlotId === slot.id ? '...' : 'gönder' }}
+              {{ savingSlotId === slot.id ? '...' : t('common.send') }}
             </button>
           </div>
         </article>

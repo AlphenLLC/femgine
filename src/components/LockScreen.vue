@@ -1,12 +1,14 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useUiStore } from '@/stores/uiStore'
 import { useProgramStore } from '@/stores/programStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
+import { useI18n } from '@/i18n'
 
 const ui = useUiStore()
 const program = useProgramStore()
 const queue = useOfflineQueueStore()
+const { t, locale, dateLocale } = useI18n()
 
 const timeNow = ref('')
 const weekdayNow = ref('')
@@ -30,12 +32,15 @@ const curtainStyle = computed(() => {
 
 function tick() {
   const d = new Date()
+  const loc = dateLocale.value
   timeNow.value = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
-  weekdayNow.value = d.toLocaleDateString('tr-TR', { weekday: 'long' }).toLocaleLowerCase('tr')
+  weekdayNow.value = d.toLocaleDateString(loc, { weekday: 'long' }).toLocaleLowerCase(locale.value)
   dayMonthNow.value = d
-    .toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })
-    .toLocaleLowerCase('tr')
+    .toLocaleDateString(loc, { day: 'numeric', month: 'long' })
+    .toLocaleLowerCase(locale.value)
 }
+
+watch(locale, tick)
 
 function onPointerDown(e) {
   isDragging.value = true
@@ -103,7 +108,7 @@ onUnmounted(() => {
             <template v-if="activeLiveSlot">
               <div class="wp8-lock__status-kicker">
                 <span class="zune-live-sq" />
-                <span>şu an canlı</span>
+                <span>{{ t('lock.liveNow') }}</span>
               </div>
               <div class="wp8-lock__status-title">{{ activeLiveSlot.title }}</div>
               <div class="wp8-lock__status-detail">
@@ -115,7 +120,7 @@ onUnmounted(() => {
 
             <template v-else-if="upcomingSlot">
               <div class="wp8-lock__status-kicker wp8-lock__status-kicker--muted">
-                <span>sıradaki oturum</span>
+                <span>{{ t('lock.upNext') }}</span>
               </div>
               <div class="wp8-lock__status-title">{{ upcomingSlot.title }}</div>
               <div class="wp8-lock__status-detail">
@@ -126,7 +131,7 @@ onUnmounted(() => {
             </template>
 
             <template v-else>
-              <div class="wp8-lock__status-title">program akışı bekleniyor</div>
+              <div class="wp8-lock__status-title">{{ t('lock.waiting') }}</div>
             </template>
           </section>
 
@@ -148,7 +153,7 @@ onUnmounted(() => {
             </div>
 
             <button type="button" class="wp8-lock__unlock" @click.stop="ui.unlockScreen()">
-              kilidi açmak için yukarı kaydırın ↑
+              {{ t('lock.unlockHint') }}
             </button>
           </div>
         </div>

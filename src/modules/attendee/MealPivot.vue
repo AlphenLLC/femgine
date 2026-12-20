@@ -2,10 +2,12 @@
 import { ref, computed } from 'vue'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 import QrMatrix from '@/components/QrMatrix.vue'
 
 const session = useSessionStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const brightMode = ref(false)
 const reg = computed(() => session.registration)
@@ -26,9 +28,9 @@ const claimedTime = computed(() => {
 async function refreshCoupon() {
   try {
     await session.refreshRegistration()
-    ui.showToast('kupon durumu güncellendi', 'info')
+    ui.showToast(t('meal.toastRefreshed'), 'info')
   } catch {
-    ui.showToast('bağlantı yok, yerel kayıt gösteriliyor', 'warn')
+    ui.showToast(t('badge.toastOfflineCache'), 'warn')
   }
 }
 </script>
@@ -37,18 +39,18 @@ async function refreshCoupon() {
   <section class="meal-pivot">
     <template v-if="reg">
       <div class="meal-head">
-        <h2 class="zune-heading">öğle yemeği</h2>
+        <h2 class="zune-heading">{{ t('meal.title') }}</h2>
         <span
           class="zune-tag"
           :class="isClaimed ? 'zune-tag--warn' : 'zune-tag--ok'"
         >
-          {{ isClaimed ? `kullanıldı · ${claimedTime}` : 'tek kullanımlık · hazır' }}
+          {{ isClaimed ? t('meal.usedAt', { time: claimedTime }) : t('meal.ready') }}
         </span>
       </div>
 
       <div class="meal-qr-wrap" :class="{ 'is-claimed': isClaimed }">
-        <QrMatrix :value="reg.meal_token" :size="214" label="Yemek kuponu QR kodu" />
-        <div v-if="isClaimed" class="meal-stamp">teslim alındı</div>
+        <QrMatrix :value="reg.meal_token" :size="214" label="Meal QR" />
+        <div v-if="isClaimed" class="meal-stamp">{{ t('meal.stamped') }}</div>
       </div>
 
       <div class="meal-code zune-num">{{ reg.meal_token }}</div>
@@ -60,24 +62,24 @@ async function refreshCoupon() {
           :disabled="isClaimed"
           @click="brightMode = true"
         >
-          parlak qr
+          {{ t('badge.brightQr') }}
         </button>
         <button type="button" class="zune-action" @click="refreshCoupon">
-          yenile
+          {{ t('common.refresh') }}
         </button>
       </div>
     </template>
 
     <div v-else class="zune-empty">
-      <strong>yaka kartınız henüz bağlı değil</strong>
-      Yemek kuponunuzu görebilmek için önce katılımcı kodunuzla giriş yapmanız gerekiyor.
+      <strong>{{ t('meal.notBoundTitle') }}</strong>
+      {{ t('meal.notBoundDesc') }}
       <div style="margin-top: 0.9rem;">
         <button
           type="button"
           class="zune-btn zune-btn--primary"
           @click="ui.setActivePivot('yaka-karti')"
         >
-          giriş ekranına git
+          {{ t('common.goLogin') }}
         </button>
       </div>
     </div>
@@ -86,16 +88,16 @@ async function refreshCoupon() {
 
     <dl class="meal-details">
       <div>
-        <dt class="zune-label">servis saati</dt>
+        <dt class="zune-label">{{ t('meal.hoursLabel') }}</dt>
         <dd class="zune-num">12:00 – 13:15</dd>
       </div>
       <div>
-        <dt class="zune-label">dağıtım noktası</dt>
-        <dd>Zemin Kat Yemekhane</dd>
+        <dt class="zune-label">{{ t('meal.locationLabel') }}</dt>
+        <dd>{{ t('meal.locationVal') }}</dd>
       </div>
       <div>
-        <dt class="zune-label">kullanım</dt>
-        <dd>bu QR kodunu okutarak yemekhaneye giriş yapabilirsiniz.</dd>
+        <dt class="zune-label">{{ t('meal.usageLabel') }}</dt>
+        <dd>{{ t('meal.usageVal') }}</dd>
       </div>
     </dl>
 
@@ -104,16 +106,15 @@ async function refreshCoupon() {
       class="bright-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Parlak Yemek Kuponu"
       @click="brightMode = false"
     >
       <div class="bright-overlay__card" @click.stop>
-        <div class="bright-overlay__title">yemek kuponu</div>
+        <div class="bright-overlay__title">{{ t('meal.brightTitle') }}</div>
         <div class="bright-overlay__sub">{{ reg.full_name }}</div>
-        <QrMatrix :value="reg.meal_token" :size="264" :bright="true" label="Parlak yemek QR" />
+        <QrMatrix :value="reg.meal_token" :size="264" :bright="true" label="Bright Meal QR" />
         <div class="bright-overlay__code zune-num">{{ reg.meal_token }}</div>
         <button type="button" class="bright-overlay__close" @click="brightMode = false">
-          kapat
+          {{ t('common.close') }}
         </button>
       </div>
     </div>

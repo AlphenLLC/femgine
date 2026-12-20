@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 import StatusBar from '@/components/StatusBar.vue'
 import ZuneWatermark from '@/components/ZuneWatermark.vue'
 import StaffLogin from './StaffLogin.vue'
@@ -14,16 +15,17 @@ import StaffTelemetry from './StaffTelemetry.vue'
 
 // Tarayıcı 2. sırada + herhangi bir sekmeden tek dokunuşla açılan hızlı QR katmanı
 const MODULES = [
-  { key: 'program', label: 'program', component: StaffProgramManager },
-  { key: 'scanner', label: 'tarayıcı', component: StaffScanner },
-  { key: 'attendees', label: 'katılımcılar', component: StaffAttendees },
-  { key: 'moderation', label: 'moderasyon', component: StaffModeration },
-  { key: 'menus', label: 'menüler', component: StaffMenuManager },
-  { key: 'telemetry', label: 'telemetri', component: StaffTelemetry }
+  { key: 'program', labelKey: 'staff.tabProgram', component: StaffProgramManager },
+  { key: 'scanner', labelKey: 'staff.tabScanner', component: StaffScanner },
+  { key: 'attendees', labelKey: 'staff.tabAttendees', component: StaffAttendees },
+  { key: 'moderation', labelKey: 'staff.tabModeration', component: StaffModeration },
+  { key: 'menus', labelKey: 'staff.tabMenus', component: StaffMenuManager },
+  { key: 'telemetry', labelKey: 'staff.tabTelemetry', component: StaffTelemetry }
 ]
 
 const session = useSessionStore()
 const ui = useUiStore()
+const { t, locale, setLocale } = useI18n()
 const activeTab = ref('program')
 const pivotSlideName = ref('zune-pivot-next')
 const quickScannerOpen = ref(false)
@@ -114,14 +116,21 @@ onUnmounted(() => {
             <span class="staff-operator-name">
               {{ session.staffProfile?.full_name || session.staffUser?.email }}
             </span>
+            <button
+              type="button"
+              class="zune-action zune-action--muted"
+              @click="setLocale(locale === 'tr' ? 'en' : 'tr')"
+            >
+              {{ locale === 'tr' ? 'en' : 'tr' }}
+            </button>
             <button type="button" class="zune-action zune-action--muted" @click="handleSignOut">
-              çıkış yap
+              {{ t('common.signOut') }}
             </button>
           </div>
         </div>
 
         <header class="staff-header">
-          <nav class="staff-nav" aria-label="Görevli modülleri">
+          <nav class="staff-nav" aria-label="Staff modules">
             <button
               v-for="mod in MODULES"
               :key="mod.key"
@@ -130,7 +139,7 @@ onUnmounted(() => {
               :class="{ 'is-active': mod.key === activeTab }"
               @click.stop="selectStaffTab(mod.key, $event)"
             >
-              {{ mod.label }}
+              {{ t(mod.labelKey) }}
             </button>
           </nav>
 
@@ -174,15 +183,15 @@ onUnmounted(() => {
           <div class="quick-qr-sheet">
             <div class="quick-qr-sheet__head">
               <div>
-                <h2 class="quick-qr-sheet__title">QR OKUT</h2>
-                <span class="zune-label">Tarama bittiğinde kapatıp kaldığınız ekrandan devam edebilirsiniz.</span>
+                <h2 class="quick-qr-sheet__title">{{ t('staff.quickQrTitle') }}</h2>
+                <span class="zune-label">{{ t('staff.quickQrDesc') }}</span>
               </div>
               <button
                 type="button"
                 class="zune-action"
                 @click="quickScannerOpen = false"
               >
-                kapat
+                {{ t('common.close') }}
               </button>
             </div>
             <div class="quick-qr-sheet__body">

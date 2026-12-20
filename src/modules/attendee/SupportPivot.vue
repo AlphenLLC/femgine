@@ -1,24 +1,26 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { submitSupportTicket } from '@/services/supportService'
 import { useProgramStore } from '@/stores/programStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const SENT_TICKETS_KEY = 'medab_sent_tickets_v1'
-
-const CATEGORIES = [
-  { key: 'kayip-esya', label: 'kayıp eşya', hint: 'Kaybettiğiniz veya bulduğunuz eşyayı bildirin' },
-  { key: 'ses-projeksiyon', label: 'ses / projeksiyon', hint: 'Salondaki ses veya görüntü sorununu iletin' },
-  { key: 'masa-ping', label: 'masa ping', hint: 'Bulunduğunuz noktaya görevli çağırın' },
-  { key: 'diger', label: 'diğer', hint: 'Diğer her türlü destek talebinizi yazın' }
-]
 
 const program = useProgramStore()
 const session = useSessionStore()
 const queue = useOfflineQueueStore()
 const ui = useUiStore()
+const { t } = useI18n()
+
+const CATEGORIES = computed(() => [
+  { key: 'kayip-esya', label: t('support.catLost'), hint: t('support.catLostHint') },
+  { key: 'ses-projeksiyon', label: t('support.catAv'), hint: t('support.catAvHint') },
+  { key: 'masa-ping', label: t('support.catPing'), hint: t('support.catPingHint') },
+  { key: 'diger', label: t('support.catOther'), hint: t('support.catOtherHint') }
+])
 
 const selectedCategory = ref('ses-projeksiyon')
 const note = ref('')
@@ -43,7 +45,7 @@ function recordSent(item) {
 }
 
 function categoryLabel(key) {
-  return CATEGORIES.find((c) => c.key === key)?.label || key
+  return CATEGORIES.value.find((c) => c.key === key)?.label || key
 }
 
 async function handleSend() {
@@ -140,7 +142,7 @@ async function handleSend() {
         v-model="note"
         class="zune-textarea"
         maxlength="600"
-        placeholder="Bulunduğunuz salonu ve kısaca neye ihtiyacınız olduğunu yazın..."
+        :placeholder="t('support.placeholder')"
       />
 
       <div>
@@ -149,20 +151,20 @@ async function handleSend() {
           class="zune-btn zune-btn--primary"
           :disabled="sending"
         >
-          {{ sending ? 'iletiliyor...' : 'görevli masasına bildir' }}
+          {{ sending ? t('common.sending') : t('support.submit') }}
         </button>
       </div>
     </form>
 
     <div v-if="sentHistory.length > 0" class="support-history">
       <div class="zune-rule" />
-      <h3 class="zune-subhead">gönderilen bildirimler</h3>
+      <h3 class="zune-subhead">{{ t('support.sentTitle') }}</h3>
 
       <article v-for="item in sentHistory" :key="item.id" class="history-row">
         <div class="history-row__meta">
           <span>{{ categoryLabel(item.category) }}</span>
           <span class="zune-tag" :class="item.queued ? 'zune-tag--warn' : 'zune-tag--ok'">
-            {{ item.queued ? 'kuyrukta' : 'iletildi' }}
+            {{ item.queued ? t('support.queued') : t('support.delivered') }}
           </span>
         </div>
         <p class="history-row__note">{{ item.note }}</p>

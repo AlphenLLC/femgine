@@ -2,10 +2,12 @@
 import { ref } from 'vue'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 import ZuneWatermark from '@/components/ZuneWatermark.vue'
 
 const session = useSessionStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const email = ref('')
 const password = ref('')
@@ -72,38 +74,36 @@ async function handleSaveNewPassword() {
     <main class="staff-auth">
       <!-- Şifre Sıfırlama Dönüş Ekranı (PASSWORD_RECOVERY) -->
       <section v-if="session.isPasswordRecovery" class="staff-auth__inner">
-        <h1 class="staff-auth__title">YENİ ŞİFRE BELİRLE</h1>
+        <h1 class="staff-auth__title">{{ t('staff.newPassTitle') }}</h1>
         <div class="zune-accent-track" aria-hidden="true">
           <div class="zune-accent-bar" />
         </div>
 
         <p class="staff-auth__desc">
-          Hesabınız için yeni bir şifre belirleyin. Kaydettiğinizde doğrudan görevli paneline yönlendirilirsiniz.
+          {{ t('staff.newPassDesc') }}
         </p>
 
         <form class="staff-auth__form" @submit.prevent="handleSaveNewPassword">
           <div class="field">
-            <label class="zune-label" for="staff-new-pass">yeni şifre</label>
+            <label class="zune-label" for="staff-new-pass">{{ t('staff.newPass') }}</label>
             <input
               id="staff-new-pass"
               v-model="newPassword"
               class="zune-input"
               type="password"
               autocomplete="new-password"
-              placeholder="en az 6 karakter"
               required
             />
           </div>
 
           <div class="field">
-            <label class="zune-label" for="staff-confirm-pass">yeni şifre (tekrar)</label>
+            <label class="zune-label" for="staff-confirm-pass">{{ t('staff.confirmPass') }}</label>
             <input
               id="staff-confirm-pass"
               v-model="confirmPassword"
               class="zune-input"
               type="password"
               autocomplete="new-password"
-              placeholder="şifreyi doğrulayın"
               required
             />
           </div>
@@ -118,7 +118,7 @@ async function handleSaveNewPassword() {
               class="zune-btn zune-btn--primary"
               :disabled="session.authLoading"
             >
-              {{ session.authLoading ? 'kaydediliyor...' : 'şifreyi güncelle' }}
+              {{ session.authLoading ? '...' : t('staff.updatePass') }}
             </button>
           </div>
         </form>
@@ -126,23 +126,23 @@ async function handleSaveNewPassword() {
 
       <!-- Standart Görevli Girişi -->
       <section v-else class="staff-auth__inner">
-        <h1 class="staff-auth__title">OTURUM AÇ</h1>
+        <h1 class="staff-auth__title">{{ t('staff.loginTitle') }}</h1>
         <div class="zune-accent-track" aria-hidden="true">
           <div class="zune-accent-bar" />
         </div>
 
         <p class="staff-auth__desc">
-          Görevli paneline yalnızca yetkili MedAB hesaplarıyla giriş yapılabilir.
+          {{ t('staff.loginDesc') }}
         </p>
 
         <div v-if="!session.supabaseReady" class="zune-note zune-note--warn">
-          <strong>supabase bağlantısı eksik</strong>
-          .env.local dosyasında VITE_SUPABASE_URL ve anahtar tanımlanmalıdır.
+          <strong>supabase</strong>
+          VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY
         </div>
 
         <form class="staff-auth__form" @submit.prevent="handleSubmit">
           <div class="field">
-            <label class="zune-label" for="staff-email">e-posta</label>
+            <label class="zune-label" for="staff-email">{{ t('staff.email') }}</label>
             <input
               id="staff-email"
               v-model="email"
@@ -155,14 +155,13 @@ async function handleSaveNewPassword() {
           </div>
 
           <div class="field">
-            <label class="zune-label" for="staff-password">şifre</label>
+            <label class="zune-label" for="staff-password">{{ t('staff.password') }}</label>
             <input
               id="staff-password"
               v-model="password"
               class="zune-input"
               type="password"
               autocomplete="current-password"
-              placeholder="şifreniz"
               required
             />
           </div>
@@ -180,7 +179,7 @@ async function handleSaveNewPassword() {
               class="zune-btn zune-btn--primary"
               :disabled="session.authLoading || !session.supabaseReady"
             >
-              {{ session.authLoading ? 'doğrulanıyor...' : 'oturum aç' }}
+              {{ session.authLoading ? t('staff.verifying') : t('staff.signIn') }}
             </button>
 
             <button
@@ -189,7 +188,7 @@ async function handleSaveNewPassword() {
               :disabled="session.authLoading || !session.supabaseReady"
               @click="handleForgotPassword"
             >
-              şifremi unuttum
+              {{ t('staff.forgot') }}
             </button>
           </div>
         </form>

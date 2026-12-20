@@ -5,10 +5,12 @@ import { fetchQuestions, moderateQuestion, subscribeQuestions } from '@/services
 import { fetchSupportTickets, updateSupportTicketStatus, subscribeSupportTickets } from '@/services/supportService'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 import StaffPulseManager from './StaffPulseManager.vue'
 
 const program = useProgramStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const subTab = ref('qa')
 const qaFilter = ref('pending')
@@ -143,7 +145,7 @@ onUnmounted(() => {
         :class="{ 'is-active': subTab === 'qa' }"
         @click="subTab = 'qa'"
       >
-        sorular ({{ pendingQaCount }} bekleyen)
+        {{ t('staff.modQa') }} ({{ pendingQaCount }})
       </button>
       <button
         type="button"
@@ -151,7 +153,7 @@ onUnmounted(() => {
         :class="{ 'is-active': subTab === 'polls' }"
         @click="subTab = 'polls'"
       >
-        anketler ({{ polls.length }})
+        {{ t('staff.modPolls') }} ({{ polls.length }})
       </button>
       <button
         type="button"
@@ -159,7 +161,7 @@ onUnmounted(() => {
         :class="{ 'is-active': subTab === 'support' }"
         @click="subTab = 'support'"
       >
-        destek ({{ openTicketCount }} açık)
+        {{ t('staff.modSupport') }} ({{ openTicketCount }})
       </button>
       <button
         type="button"
@@ -167,7 +169,7 @@ onUnmounted(() => {
         :class="{ 'is-active': subTab === 'pulse' }"
         @click="subTab = 'pulse'"
       >
-        nabız ve katılım
+        {{ t('staff.modPulse') }}
       </button>
     </div>
 

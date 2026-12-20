@@ -16,6 +16,7 @@ export const useUiStore = defineStore('ui', () => {
   const saved = loadPrefs()
 
   const palette = ref(saved.palette || 'medab')
+  const locale = ref(saved.locale === 'en' ? 'en' : 'tr')
   const showWatermark = ref(saved.showWatermark ?? true)
   const enableGlow = ref(saved.enableGlow ?? true)
   // Animasyonlar varsayılan olarak açık gelir; kullanıcı ayarlardan tek seçimle kapatabilir
@@ -54,12 +55,18 @@ export const useUiStore = defineStore('ui', () => {
     }
   }
 
+  function applyLocale(lang) {
+    if (typeof document === 'undefined') return
+    document.documentElement.lang = lang === 'en' ? 'en' : 'tr'
+  }
+
   function persistPrefs() {
     try {
       localStorage.setItem(
         PREFS_KEY,
         JSON.stringify({
           palette: palette.value,
+          locale: locale.value,
           showWatermark: showWatermark.value,
           enableGlow: enableGlow.value,
           enableAnimations: enableAnimations.value
@@ -73,6 +80,12 @@ export const useUiStore = defineStore('ui', () => {
   function setPalette(next) {
     palette.value = next
     applyPalette(next)
+    persistPrefs()
+  }
+
+  function setLocale(next) {
+    locale.value = next === 'en' ? 'en' : 'tr'
+    applyLocale(locale.value)
     persistPrefs()
   }
 
@@ -136,13 +149,15 @@ export const useUiStore = defineStore('ui', () => {
 
   // Başlangıç uygulama
   applyPalette(palette.value)
+  applyLocale(locale.value)
   applyGlowVars()
   applyMotionPref(enableAnimations.value)
 
-  watch([palette, showWatermark, enableGlow, enableAnimations], persistPrefs)
+  watch([palette, locale, showWatermark, enableGlow, enableAnimations], persistPrefs)
 
   return {
     palette,
+    locale,
     showWatermark,
     enableGlow,
     enableAnimations,
@@ -153,6 +168,7 @@ export const useUiStore = defineStore('ui', () => {
     activePivot,
     toasts,
     setPalette,
+    setLocale,
     toggleWatermark,
     toggleGlow,
     toggleAnimations,

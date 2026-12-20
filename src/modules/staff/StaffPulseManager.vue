@@ -10,9 +10,11 @@ import {
 } from '@/services/supportService'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const program = useProgramStore()
 const ui = useUiStore()
+const { locale } = useI18n()
 
 // Katılım / Sertifika Koşulları Taslağı
 const configDraft = ref({ ...program.pulseConfig })
@@ -51,6 +53,12 @@ const answersByQuestion = computed(() => {
 })
 
 function questionTypeLabel(type) {
+  if (locale.value === 'en') {
+    if (type === 'rating_5') return '5-point rating'
+    if (type === 'open_text') return 'open text'
+    if (type === 'single_choice') return 'multiple choice'
+    return type
+  }
   if (type === 'rating_5') return "5'li puanlı"
   if (type === 'open_text') return 'açık uçlu'
   if (type === 'single_choice') return 'seçenekli'
@@ -162,9 +170,13 @@ onUnmounted(() => {
     <div class="pulse-section">
       <div class="pulse-section__head">
         <div>
-          <h3 class="zune-subhead">katılım ve sertifika koşulları</h3>
+          <h3 class="zune-subhead">
+            {{ locale === 'en' ? 'attendance & certificate requirements' : 'katılım ve sertifika koşulları' }}
+          </h3>
           <p class="pulse-desc">
-            Katılımcıların sertifika tamamlama durumunun hangi adımlara göre hesaplanacağını buradan belirleyin.
+            {{ locale === 'en'
+              ? 'Choose which steps determine an attendee certificate completion percentage.'
+              : 'Katılımcıların sertifika tamamlama durumunun hangi adımlara göre hesaplanacağını buradan belirleyin.' }}
           </p>
         </div>
         <button
@@ -173,7 +185,7 @@ onUnmounted(() => {
           :disabled="savingConfig"
           @click="handleSaveConfig"
         >
-          {{ savingConfig ? 'kaydediliyor...' : 'koşulları kaydet' }}
+          {{ savingConfig ? '...' : locale === 'en' ? 'save requirements' : 'koşulları kaydet' }}
         </button>
       </div>
 
@@ -184,8 +196,8 @@ onUnmounted(() => {
           @click="configDraft.show_certificate_card = !configDraft.show_certificate_card"
         >
           <span>
-            <strong>katılım ve sertifika kartını göster</strong>
-            <small>Kapatırsanız katılımcılar yalnızca nabız sorularını görür.</small>
+            <strong>{{ locale === 'en' ? 'show attendance & certificate card' : 'katılım ve sertifika kartını göster' }}</strong>
+            <small>{{ locale === 'en' ? 'Displays certificate progress at the top of the pulse screen.' : 'Kapatırsanız katılımcılar yalnızca nabız sorularını görür.' }}</small>
           </span>
           <span class="zune-switch" :class="{ 'is-on': configDraft.show_certificate_card }">
             <span class="zune-switch__thumb" />
@@ -198,8 +210,8 @@ onUnmounted(() => {
           @click="configDraft.require_checkin = !configDraft.require_checkin"
         >
           <span>
-            <strong>kapı qr giriş yoklaması</strong>
-            <small>Yaka kartı kapıda onaylandığında bu adım tamamlanmış sayılır.</small>
+            <strong>{{ locale === 'en' ? 'entrance QR check-in' : 'kapı qr giriş yoklaması' }}</strong>
+            <small>{{ locale === 'en' ? 'Completed when the attendee badge QR is verified at entry.' : 'Yaka kartı kapıda onaylandığında bu adım tamamlanmış sayılır.' }}</small>
           </span>
           <span class="zune-switch" :class="{ 'is-on': configDraft.require_checkin }">
             <span class="zune-switch__thumb" />
@@ -212,8 +224,8 @@ onUnmounted(() => {
           @click="configDraft.require_meal = !configDraft.require_meal"
         >
           <span>
-            <strong>yemek / ikram yoklaması</strong>
-            <small>Yemek kuponu kullanımı da katılım adımlarına eklenir.</small>
+            <strong>{{ locale === 'en' ? 'meal / refreshment check-in' : 'yemek / ikram yoklaması' }}</strong>
+            <small>{{ locale === 'en' ? 'Includes meal pass redemption in attendance progress.' : 'Yemek kuponu kullanımı da katılım adımlarına eklenir.' }}</small>
           </span>
           <span class="zune-switch" :class="{ 'is-on': configDraft.require_meal }">
             <span class="zune-switch__thumb" />
@@ -222,8 +234,8 @@ onUnmounted(() => {
 
         <div class="cfg-row cfg-row--static">
           <span>
-            <strong>en az oturum değerlendirmesi</strong>
-            <small>Katılımcının kaç oturumu puanlaması gerektiğini seçin (0 ise aranmaz).</small>
+            <strong>{{ locale === 'en' ? 'minimum session ratings' : 'en az oturum değerlendirmesi' }}</strong>
+            <small>{{ locale === 'en' ? 'Number of sessions to rate (0 disables this requirement).' : 'Katılımcının kaç oturumu puanlaması gerektiğini seçin (0 ise aranmaz).' }}</small>
           </span>
           <div class="stepper">
             <button type="button" class="stepper-btn" @click="stepNumber('min_session_ratings', -1)">−</button>
@@ -234,8 +246,8 @@ onUnmounted(() => {
 
         <div class="cfg-row cfg-row--static">
           <span>
-            <strong>en az nabız sorusu yanıtı</strong>
-            <small>Eklediğiniz özel sorulardan kaçının yanıtlanması gerektiğini seçin (0 ise isteğe bağlı).</small>
+            <strong>{{ locale === 'en' ? 'minimum pulse question answers' : 'en az nabız sorusu yanıtı' }}</strong>
+            <small>{{ locale === 'en' ? 'Number of custom pulse questions to answer (0 = optional).' : 'Eklediğiniz özel sorulardan kaçının yanıtlanması gerektiğini seçin (0 ise isteğe bağlı).' }}</small>
           </span>
           <div class="stepper">
             <button type="button" class="stepper-btn" @click="stepNumber('min_custom_responses', -1)">−</button>
@@ -250,7 +262,7 @@ onUnmounted(() => {
 
     <!-- 2. Özel Nabız Sorusu Ekle -->
     <form class="pulse-section" @submit.prevent="handleCreateQuestion">
-      <h3 class="zune-subhead">nabız ekranına soru ekle</h3>
+      <h3 class="zune-subhead">{{ locale === 'en' ? 'add pulse question' : 'nabız ekranına soru ekle' }}</h3>
 
       <div class="zune-tabs">
         <button
@@ -259,7 +271,7 @@ onUnmounted(() => {
           :class="{ 'is-active': questionType === 'rating_5' }"
           @click="questionType = 'rating_5'"
         >
-          5'li puanlı soru
+          {{ locale === 'en' ? '5-point rating' : "5'li puanlı soru" }}
         </button>
         <button
           type="button"
@@ -267,7 +279,7 @@ onUnmounted(() => {
           :class="{ 'is-active': questionType === 'open_text' }"
           @click="questionType = 'open_text'"
         >
-          açık uçlu soru
+          {{ locale === 'en' ? 'open text' : 'açık uçlu soru' }}
         </button>
         <button
           type="button"
@@ -275,7 +287,7 @@ onUnmounted(() => {
           :class="{ 'is-active': questionType === 'single_choice' }"
           @click="questionType = 'single_choice'"
         >
-          seçenekli soru
+          {{ locale === 'en' ? 'multiple choice' : 'seçenekli soru' }}
         </button>
       </div>
 
@@ -284,7 +296,7 @@ onUnmounted(() => {
         class="zune-input"
         type="text"
         maxlength="400"
-        placeholder="soru metni (ör: etkinliğin genel organizasyonunu nasıl buldunuz?)"
+        :placeholder="locale === 'en' ? 'Question prompt...' : 'soru metni (ör: etkinliğin genel organizasyonunu nasıl buldunuz?)'"
         required
       />
 
@@ -295,10 +307,10 @@ onUnmounted(() => {
           v-model="choiceOptions[idx]"
           class="zune-input"
           type="text"
-          :placeholder="`seçenek ${idx + 1}`"
+          :placeholder="locale === 'en' ? `option ${idx + 1}` : `seçenek ${idx + 1}`"
         />
         <button type="button" class="zune-action zune-action--muted" @click="addChoiceOption">
-          + seçenek ekle
+          {{ locale === 'en' ? '+ add option' : '+ seçenek ekle' }}
         </button>
       </div>
 
@@ -309,11 +321,11 @@ onUnmounted(() => {
           :class="{ 'zune-action--muted': !isRequired }"
           @click="isRequired = !isRequired"
         >
-          {{ isRequired ? 'zorunlu: evet' : 'zorunlu: hayır' }}
+          {{ locale === 'en' ? (isRequired ? 'required: yes' : 'required: no') : (isRequired ? 'zorunlu: evet' : 'zorunlu: hayır') }}
         </button>
 
         <button type="submit" class="zune-btn zune-btn--primary zune-btn--sm" :disabled="creating">
-          {{ creating ? 'ekleniyor...' : 'nabıza ekle' }}
+          {{ creating ? '...' : locale === 'en' ? 'add to pulse' : 'nabıza ekle' }}
         </button>
       </div>
     </form>

@@ -10,6 +10,7 @@ import { useProgramStore } from '@/stores/programStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
 import { useUiStore } from '@/stores/uiStore'
+import { useI18n } from '@/i18n'
 
 const UPVOTED_KEY = 'medab_qa_upvoted_v1'
 
@@ -17,6 +18,7 @@ const program = useProgramStore()
 const session = useSessionStore()
 const queue = useOfflineQueueStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 const questions = ref([])
 const loading = ref(false)
@@ -198,9 +200,9 @@ onUnmounted(() => {
 <template>
   <section class="qa-pivot">
     <div v-if="!session.isAttendeeVerified" class="zune-gate">
-      <h2 class="zune-heading">önce giriş yapın</h2>
+      <h2 class="zune-heading">{{ t('common.loginRequired') }}</h2>
       <p class="zune-gate__desc">
-        Konuşmacılara soru göndermek ve diğer soruları oylamak için önce yaka kartı kodunuzu girmeniz gerekiyor.
+        {{ t('qa.gateDesc') }}
       </p>
       <div>
         <button
@@ -208,7 +210,7 @@ onUnmounted(() => {
           class="zune-btn zune-btn--primary"
           @click="ui.setActivePivot('yaka-karti')"
         >
-          giriş ekranına git
+          {{ t('common.goLogin') }}
         </button>
       </div>
     </div>
@@ -219,7 +221,7 @@ onUnmounted(() => {
         v-model="bodyInput"
         class="zune-textarea"
         maxlength="500"
-        placeholder="Konuşmacıya sormak istediğiniz soruyu buraya yazın..."
+        :placeholder="t('qa.placeholder')"
       />
 
       <div class="qa-form__foot">
@@ -229,7 +231,7 @@ onUnmounted(() => {
           :class="{ 'zune-action--muted': !isAnonymous }"
           @click="isAnonymous = !isAnonymous"
         >
-          {{ isAnonymous ? 'anonim: açık' : 'anonim: kapalı' }}
+          {{ isAnonymous ? t('qa.anonOn') : t('qa.anonOff') }}
         </button>
 
         <div class="qa-form__right">
@@ -239,7 +241,7 @@ onUnmounted(() => {
             class="zune-btn zune-btn--primary zune-btn--sm"
             :disabled="submitting"
           >
-            {{ submitting ? 'iletiliyor...' : 'gönder' }}
+            {{ submitting ? t('common.sending') : t('common.send') }}
           </button>
         </div>
       </div>
@@ -255,7 +257,7 @@ onUnmounted(() => {
           :class="{ 'is-active': sortBy === 'popular' }"
           @click="sortBy = 'popular'"
         >
-          popüler
+          {{ t('qa.popular') }}
         </button>
         <button
           type="button"
@@ -263,19 +265,19 @@ onUnmounted(() => {
           :class="{ 'is-active': sortBy === 'newest' }"
           @click="sortBy = 'newest'"
         >
-          en yeni
+          {{ t('qa.newest') }}
         </button>
       </div>
-      <span class="zune-label zune-num">{{ sortedQuestions.length }} soru</span>
+      <span class="zune-label zune-num">{{ t('qa.count', { n: sortedQuestions.length }) }}</span>
     </div>
 
     <div v-if="loading && sortedQuestions.length === 0" class="zune-empty">
-      <strong>sorular yükleniyor</strong>
+      <strong>{{ t('qa.loading') }}</strong>
     </div>
 
     <div v-else-if="sortedQuestions.length === 0" class="zune-empty">
-      <strong>henüz soru paylaşılmadı</strong>
-      İlk soruyu yukarıdan gönderebilirsiniz. Görevli onayından sonra burada görünür.
+      <strong>{{ t('qa.emptyTitle') }}</strong>
+      {{ t('qa.emptyDesc') }}
     </div>
 
     <div v-else class="qa-list">
@@ -284,11 +286,10 @@ onUnmounted(() => {
           type="button"
           class="qa-vote"
           :class="{ 'is-voted': upvotedIds.includes(msg.id) }"
-          title="Bu soruyu destekle"
           @click="handleUpvote(msg)"
         >
           <span class="qa-vote__num zune-num">{{ msg.vote_count }}</span>
-          <span class="qa-vote__lbl">oy</span>
+          <span class="qa-vote__lbl">{{ t('qa.voteUnit') }}</span>
         </button>
 
         <div class="qa-row__body">
@@ -296,7 +297,7 @@ onUnmounted(() => {
           <div class="qa-row__meta">
             <span>{{ msg.author_label || 'Anonim' }}</span>
             <span v-if="msg.status === 'answered'" class="zune-tag zune-tag--ok">
-              yanıtlandı
+              {{ t('qa.answered') }}
             </span>
           </div>
         </div>

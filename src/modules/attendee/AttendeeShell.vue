@@ -5,6 +5,7 @@ import { useUiStore } from '@/stores/uiStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useProgramStore } from '@/stores/programStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
+import { useI18n } from '@/i18n'
 import StatusBar from '@/components/StatusBar.vue'
 import ZuneWatermark from '@/components/ZuneWatermark.vue'
 import MediaDrawer from '@/components/MediaDrawer.vue'
@@ -19,17 +20,17 @@ import PulsePivot from './PulsePivot.vue'
 import SettingsPivot from './SettingsPivot.vue'
 
 const PRIMARY_PIVOTS = [
-  { key: 'yaka-karti', label: 'yaka kartı', component: BadgePivot },
-  { key: 'program', label: 'program', component: ProgramPivot },
-  { key: 'anket', label: 'anket', component: PollPivot },
-  { key: 'soru-cevap', label: 'soru-cevap', component: QaPivot },
-  { key: 'yemek', label: 'yemek', component: MealPivot }
+  { key: 'yaka-karti', labelKey: 'pivot.yaka-karti', component: BadgePivot },
+  { key: 'program', labelKey: 'pivot.program', component: ProgramPivot },
+  { key: 'anket', labelKey: 'pivot.anket', component: PollPivot },
+  { key: 'soru-cevap', labelKey: 'pivot.soru-cevap', component: QaPivot },
+  { key: 'yemek', labelKey: 'pivot.yemek', component: MealPivot }
 ]
 
 const SECONDARY_VIEWS = [
-  { key: 'destek', label: 'destek', desc: 'kayıp eşya, ses ve masa bildirimi', component: SupportPivot },
-  { key: 'nabiz', label: 'nabız', desc: 'oturum puanlama ve sertifika', component: PulsePivot },
-  { key: 'ayarlar', label: 'ayarlar', desc: 'palet ve çevrimdışı kuyruk', component: SettingsPivot }
+  { key: 'destek', labelKey: 'pivot.destek', descKey: 'pivot.destekDesc', component: SupportPivot },
+  { key: 'nabiz', labelKey: 'pivot.nabiz', descKey: 'pivot.nabizDesc', component: PulsePivot },
+  { key: 'ayarlar', labelKey: 'pivot.ayarlar', descKey: 'pivot.ayarlarDesc', component: SettingsPivot }
 ]
 
 const route = useRoute()
@@ -37,6 +38,7 @@ const ui = useUiStore()
 const session = useSessionStore()
 const program = useProgramStore()
 const queue = useOfflineQueueStore()
+const { t } = useI18n()
 
 const navRef = ref(null)
 const isMenuOpen = ref(false)
@@ -66,9 +68,9 @@ const currentPrimaryPivot = computed(
 )
 
 const panoramaLabel = computed(() => {
-  if (isMenuOpen.value) return 'menü'
-  if (activeSecondaryView.value) return activeSecondaryView.value.label
-  return 'medab companion'
+  if (isMenuOpen.value) return t('panorama.menu')
+  if (activeSecondaryView.value) return t(activeSecondaryView.value.labelKey)
+  return t('panorama.main')
 })
 
 // Ayrı ekran modu anahtarı (WP8/8.1 Turnstile yalnızca menü ve ayrı sayfalarda tetiklenir)
@@ -113,16 +115,16 @@ function selectView(key, event) {
 
 async function handleQueueTap() {
   if (!queue.isOnline) {
-    ui.showToast('İnternet bağlantısı bekleniyor. Bağlantı geldiğinde bekleyen işlemler kendiliğinden gönderilir.', 'warn')
+    ui.showToast(t('toast.offlineWait'), 'warn')
     return
   }
   const res = await queue.syncQueue()
   if (res.synced > 0 && res.failed === 0) {
-    ui.showToast(`${res.synced} bekleyen işlem gönderildi.`, 'success')
+    ui.showToast(t('toast.synced', { n: res.synced }), 'success')
   } else if (res.failed > 0) {
-    ui.showToast('Bazı işlemler gönderilemedi. Ayarlar bölümünden kuyruğu kontrol edebilirsiniz.', 'warn')
+    ui.showToast(t('settings.queuePending'), 'warn')
   } else {
-    ui.showToast('Gönderilecek bekleyen işlem yok.', 'info')
+    ui.showToast(t('settings.queueEmptyTitle'), 'info')
   }
 }
 
@@ -225,7 +227,7 @@ onMounted(async () => {
           :aria-expanded="isMenuOpen"
           @click.stop="isMenuOpen = !isMenuOpen"
         >
-          {{ isMenuOpen ? 'kapat' : 'menü' }}
+          {{ isMenuOpen ? t('common.close') : t('common.menu') }}
         </button>
       </div>
 
@@ -248,7 +250,7 @@ onMounted(async () => {
                 :class="{ 'is-active': ui.activePivot === item.key }"
                 @click.stop="selectView(item.key, $event)"
               >
-                {{ item.label }}
+                {{ t(item.labelKey) }}
               </button>
             </div>
 
@@ -263,8 +265,8 @@ onMounted(async () => {
                 :class="{ 'is-active': ui.activePivot === sec.key }"
                 @click.stop="selectView(sec.key, $event)"
               >
-                <strong class="zune-pivot-title">{{ sec.label }}</strong>
-                <span>{{ sec.desc }}</span>
+                <strong class="zune-pivot-title">{{ t(sec.labelKey) }}</strong>
+                <span>{{ t(sec.descKey) }}</span>
               </button>
             </div>
           </nav>
@@ -273,7 +275,7 @@ onMounted(async () => {
           <div v-else-if="activeSecondaryView" :key="screenLayerKey" class="subpage-wrap">
             <header class="subpage-header">
               <div class="subpage-header__row">
-                <h1 class="subpage-header__title">{{ activeSecondaryView.label }}</h1>
+                <h1 class="subpage-header__title">{{ t(activeSecondaryView.labelKey) }}</h1>
               </div>
 
               <div class="zune-accent-track" aria-hidden="true">
@@ -304,7 +306,7 @@ onMounted(async () => {
                   :data-pivot="item.key"
                   @click.stop="selectView(item.key, $event)"
                 >
-                  {{ item.label }}
+                  {{ t(item.labelKey) }}
                 </button>
               </nav>
 
@@ -325,8 +327,8 @@ onMounted(async () => {
                   :key="currentPrimaryPivot.key"
                 />
                 <div v-else key="empty" class="zune-empty">
-                  <strong>aktif üst menü bulunmuyor</strong>
-                  etkinlik görevlisi modülleri aktifleştirdiğinde burada görünecektir.
+                  <strong>{{ t('pivot.noActiveTitle') }}</strong>
+                  {{ t('pivot.noActiveDesc') }}
                 </div>
               </transition>
             </main>
