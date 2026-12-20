@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MedAB Companion</title>
+    <script>
+      // GitHub Pages SPA redirect preserving path & query (hem kök domain hem alt repo linki uyumlu)
+      var pathSegments = location.pathname.split('/').filter(Boolean);
+      var base = location.hostname.endsWith('.github.io') && pathSegments.length > 0
+        ? '/' + pathSegments[0] + '/'
+        : '/';
+      sessionStorage.setItem('medab_spa_redirect', location.pathname + location.search + location.hash);
+      location.replace(base);
+    </script>
+  </head>
+  <body style="background:#000;color:#fff;font-family:sans-serif;"></body>
+</html>

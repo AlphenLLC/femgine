@@ -1,0 +1,369 @@
+@use './tokens';
+@use './typography' as typo;
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg);
+  color: var(--text-primary);
+  font-family: typo.$font-ui;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior-y: none;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+a {
+  color: var(--accent-light);
+  text-decoration: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: typo.$font-ui;
+  color: inherit;
+  border-radius: var(--radius-none);
+}
+
+button {
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+// ============================================================================
+// Zune HD Primitifleri — Düz, Kutusuz, Keskin 0px
+// ============================================================================
+
+// Yatay ayırıcı çizgi (kart yerine yapı verir)
+.zune-rule {
+  height: 1px;
+  width: 100%;
+  background: var(--hairline-soft);
+  margin: 1.25rem 0;
+}
+
+// Düz seçili/vurgulu blok (yalnızca canlı oturum veya kritik özet için)
+.zune-block {
+  background: var(--surface-1);
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius-none);
+
+  &--accent {
+    background: var(--surface-1);
+    border-left: 3px solid var(--accent-bright);
+  }
+}
+
+// Zune düz butonlar: sade çerçeve veya düz MedAB mavisi dolgu (gradyan yok)
+.zune-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0.45rem 1.05rem;
+  border: 1.5px solid var(--hairline);
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 400;
+  text-transform: lowercase;
+  transition: background-color 0.14s var(--ease-zune), border-color 0.14s var(--ease-zune), color 0.14s ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--surface-2);
+  }
+
+  &:disabled {
+    opacity: 0.34;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+
+    &:hover:not(:disabled) {
+      background: var(--accent-bright);
+      border-color: var(--accent-bright);
+      color: #000000;
+    }
+  }
+
+  &--danger {
+    border-color: var(--signal-error);
+    color: #ffffff;
+
+    &:hover:not(:disabled) {
+      background: var(--signal-error);
+      border-color: var(--signal-error);
+    }
+  }
+
+  &--sm {
+    min-height: 32px;
+    padding: 0.25rem 0.72rem;
+    font-size: 0.84rem;
+  }
+
+  &--block {
+    width: 100%;
+  }
+}
+
+// Düz tipografik aksiyon (Zune alt/satır içi komutları)
+.zune-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0;
+  color: var(--accent-light);
+  font-size: 0.9rem;
+  font-weight: 400;
+  text-transform: lowercase;
+  transition: color 0.14s ease;
+
+  &:hover:not(:disabled) {
+    color: var(--text-primary);
+  }
+
+  &:disabled {
+    opacity: 0.34;
+    cursor: not-allowed;
+  }
+
+  &--muted {
+    color: var(--text-secondary);
+  }
+
+  &--danger {
+    color: #f87171;
+  }
+}
+
+// Zune ikonik ince dairesel uygulama çubuğu butonu (AGENTS.md istisnası)
+.zune-circle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-circle);
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: transparent;
+  color: var(--text-primary);
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--accent-bright);
+    color: var(--accent-bright);
+  }
+
+  &.is-active {
+    border-color: var(--accent-bright);
+    background: var(--accent);
+    color: #ffffff;
+  }
+
+  &:disabled {
+    opacity: 0.32;
+    cursor: not-allowed;
+  }
+}
+
+// Zune giriş alanları: temiz alt çizgi / keskin düz yüzey
+.zune-input,
+.zune-textarea,
+.zune-select {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid var(--hairline);
+  border-radius: var(--radius-none);
+  padding: 0.58rem 0.15rem;
+  color: var(--text-primary);
+  font-size: 0.96rem;
+  font-weight: 400;
+  outline: none;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+
+  &::placeholder {
+    color: var(--text-secondary);
+  }
+
+  &:focus {
+    border-bottom-color: var(--accent-bright);
+  }
+}
+
+.zune-select {
+  background-color: #000000;
+  cursor: pointer;
+
+  option {
+    background-color: #000000;
+    color: #ffffff;
+  }
+}
+
+.zune-textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.45;
+}
+
+// Zune tipografik durum etiketi (çerçeveli/pastel hap rozet yok!)
+.zune-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 400;
+  text-transform: lowercase;
+  color: var(--text-secondary);
+
+  &--live {
+    color: var(--accent-bright);
+  }
+
+  &--ok {
+    color: var(--accent-light);
+  }
+
+  &--warn {
+    color: #f59e0b;
+  }
+
+  &--error {
+    color: #f87171;
+  }
+}
+
+// Canlı göstergesi: neon gölgesiz keskin Zune karesi
+.zune-live-sq {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: var(--accent-bright);
+  flex-shrink: 0;
+}
+
+// Zune satır içi bilgi / uyarı / hata satırı (pastel AI kutusu yok!)
+.zune-note {
+  padding: 0.25rem 0 0.25rem 0.8rem;
+  border-left: 2px solid var(--accent);
+  color: var(--text-body);
+  font-size: 0.88rem;
+  line-height: 1.45;
+
+  strong {
+    display: block;
+    font-weight: 400;
+    color: var(--text-primary);
+    margin-bottom: 0.12rem;
+  }
+
+  &--warn {
+    border-left-color: var(--signal-warn);
+  }
+
+  &--error {
+    border-left-color: var(--signal-error);
+    color: #fecaca;
+  }
+
+  &--ok {
+    border-left-color: var(--accent-bright);
+  }
+}
+
+// Kutusuz, saf tipografik boş durum (kesikli çerçeve yok!)
+.zune-empty {
+  padding: 1.5rem 0;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.5;
+
+  strong {
+    display: block;
+    font-size: 1.18rem;
+    font-weight: 300;
+    text-transform: lowercase;
+    color: var(--text-body);
+    margin-bottom: 0.25rem;
+  }
+}
+
+// Zune metin tabanlı sekme çubuğu (kutu yok, sadece parlak/soluk tipografi)
+.zune-tabs {
+  display: flex;
+  align-items: baseline;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.zune-tab {
+  font-size: 0.96rem;
+  font-weight: 400;
+  text-transform: lowercase;
+  color: var(--text-secondary);
+  padding: 0.2rem 0;
+  transition: color 0.16s ease;
+
+  &:hover {
+    color: var(--text-body);
+  }
+
+  &.is-active {
+    color: var(--text-primary);
+  }
+}
+
+// Zune özel ince kaydırma çubuğu
+::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+
+::-webkit-scrollbar-track {
+  background: #000000;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--hairline);
+}
+
+// Animasyonlar kapatıldığında tüm geçiş ve animasyonları anlık yap
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}

@@ -1,0 +1,61 @@
+// ============================================================================
+// MedAB Companion — Zune HD Tipografi
+// UI: Segoe UI / Selawik / Open Sans (küçük harf, light 300)
+// Filigran: Archivo Narrow (büyük harf, -0.055em, düşük opaklık)
+// ============================================================================
+
+$font-ui: 'Segoe UI', 'Selawik', 'Open Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+$font-watermark: 'Archivo Narrow', 'Arial Narrow', sans-serif;
+
+.zune-pivot-title {
+  font-family: $font-ui;
+  font-weight: 300;
+  text-transform: lowercase;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+}
+
+.zune-heading {
+  font-family: $font-ui;
+  font-weight: 300;
+  text-transform: lowercase;
+  font-size: 1.65rem;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.zune-subhead {
+  font-family: $font-ui;
+  font-weight: 400;
+  text-transform: lowercase;
+  font-size: 0.92rem;
+  letter-spacing: 0;
+  color: var(--accent-light);
+  margin: 0;
+}
+
+.zune-label {
+  font-family: $font-ui;
+  font-weight: 400;
+  text-transform: lowercase;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.zune-watermark-text {
+  font-family: $font-watermark;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: -0.055em;
+  line-height: 0.84;
+  color: var(--watermark-color);
+  user-select: none;
+  pointer-events: none;
+}
+
+.zune-num {
+  font-family: $font-ui;
+  font-variant-numeric: tabular-nums;
+}

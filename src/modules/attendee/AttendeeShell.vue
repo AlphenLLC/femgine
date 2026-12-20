@@ -1,0 +1,595 @@
+<script setup>
+import { computed, onMounted, ref, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
+import { useUiStore } from '@/stores/uiStore'
+import { useSessionStore } from '@/stores/sessionStore'
+import { useProgramStore } from '@/stores/programStore'
+import StatusBar from '@/components/StatusBar.vue'
+import ZuneWatermark from '@/components/ZuneWatermark.vue'
+import MediaDrawer from '@/components/MediaDrawer.vue'
+import LockScreen from '@/components/LockScreen.vue'
+import BadgePivot from './BadgePivot.vue'
+import MealPivot from './MealPivot.vue'
+import ProgramPivot from './ProgramPivot.vue'
+import PollPivot from './PollPivot.vue'
+import QaPivot from './QaPivot.vue'
+import SupportPivot from './SupportPivot.vue'
+import PulsePivot from './PulsePivot.vue'
+import SettingsPivot from './SettingsPivot.vue'
+
+const PRIMARY_PIVOTS = [
+  { key: 'yaka-karti', label: 'yaka kartı', component: BadgePivot },
+  { key: 'program', label: 'program', component: ProgramPivot },
+  { key: 'anket', label: 'anket', component: PollPivot },
+  { key: 'soru-cevap', label: 'soru-cevap', component: QaPivot },
+  { key: 'yemek', label: 'yemek', component: MealPivot }
+]
+
+const SECONDARY_VIEWS = [
+  { key: 'destek', label: 'destek', desc: 'kayıp eşya, ses ve masa bildirimi', component: SupportPivot },
+  { key: 'nabiz', label: 'nabız', desc: 'oturum puanlama ve sertifika', component: PulsePivot },
+  { key: 'ayarlar', label: 'ayarlar', desc: 'palet ve çevrimdışı kuyruk', component: SettingsPivot }
+]
+
+const route = useRoute()
+const ui = useUiStore()
+const session = useSessionStore()
+const program = useProgramStore()
+
+const navRef = ref(null)
+const isMenuOpen = ref(false)
+const pivotSlideName = ref('zune-pivot-next')
+let swipeStartX = 0
+let swipeStartY = 0
+
+const visiblePrimaryPivots = computed(() =>
+  PRIMARY_PIVOTS.filter((p) => program.isModuleEnabled(p.key))
+)
+
+const visibleSecondaryViews = computed(() =>
+  SECONDARY_VIEWS.filter((v) => program.isModuleEnabled(v.key))
+)
+
+const activeSecondaryView = computed(
+  () => visibleSecondaryViews.value.find((v) => v.key === ui.activePivot) || null
+)
+
+const activePrimaryIndex = computed(() => {
+  const idx = visiblePrimaryPivots.value.findIndex((p) => p.key === ui.activePivot)
+  return idx >= 0 ? idx : 0
+})
+
+const currentPrimaryPivot = computed(
+  () => visiblePrimaryPivots.value[activePrimaryIndex.value] || null
+)
+
+const panoramaLabel = computed(() => {
+  if (isMenuOpen.value) return 'menü'
+  if (activeSecondaryView.value) return activeSecondaryView.value.label
+  return 'medab companion'
+})
+
+// Ayrı ekran modu anahtarı (WP8/8.1 Turnstile yalnızca menü ve ayrı sayfalarda tetiklenir)
+const screenLayerKey = computed(() => {
+  if (isMenuOpen.value) return 'screen-menu'
+  if (activeSecondaryView.value) return `screen-sub-${activeSecondaryView.value.key}`
+  return 'screen-primary'
+})
+
+// İnce Zune gradyan çubuğu: aktif menü eleman sayısı boyunca tam 0% -> 100% siklus yapar
+const accentBarStyle = computed(() => {
+  const count = Math.max(1, visiblePrimaryPivots.value.length)
+  if (activeSecondaryView.value) {
+    return { width: '72px', transform: 'translate3d(0, 0, 0)' }
+  }
+  const slotWidthPct = 100 / count
+  const leftOffset = activePrimaryIndex.value * 100
+  return {
+    width: `${slotWidthPct}%`,
+    transform: `translate3d(${leftOffset}%, 0, 0)`
+  }
+})
+
+function selectView(key, event) {
+  if (event) ui.moveGlowFromEvent(event)
+
+  // Ana pivot sekmeleri arasındaki yönü belirle (Zune yatay kayma yönü)
+  const prevIdx = visiblePrimaryPivots.value.findIndex((p) => p.key === ui.activePivot)
+  const nextIdx = visiblePrimaryPivots.value.findIndex((p) => p.key === key)
+  if (prevIdx !== -1 && nextIdx !== -1 && nextIdx !== prevIdx) {
+    pivotSlideName.value = nextIdx > prevIdx ? 'zune-pivot-next' : 'zune-pivot-prev'
+  }
+
+  isMenuOpen.value = false
+  ui.setActivePivot(key)
+  nextTick(() => {
+    const activeBtn = navRef.value?.querySelector(`[data-pivot="${key}"]`)
+    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' })
+  })
+}
+
+function returnToPrimary() {
+  const first = visiblePrimaryPivots.value[0]?.key || 'ayarlar'
+  ui.setActivePivot(first)
+}
+
+function onTouchStart(e) {
+  if (activeSecondaryView.value || isMenuOpen.value) return
+  swipeStartX = e.touches?.[0]?.clientX || 0
+  swipeStartY = e.touches?.[0]?.clientY || 0
+}
+
+function onTouchEnd(e) {
+  if (activeSecondaryView.value || isMenuOpen.value) return
+  const endX = e.changedTouches?.[0]?.clientX || 0
+  const endY = e.changedTouches?.[0]?.clientY || 0
+  const dx = endX - swipeStartX
+  const dy = endY - swipeStartY
+
+  if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+    const list = visiblePrimaryPivots.value
+    if (dx < 0 && activePrimaryIndex.value < list.length - 1) {
+      selectView(list[activePrimaryIndex.value + 1].key)
+    } else if (dx > 0 && activePrimaryIndex.value > 0) {
+      selectView(list[activePrimaryIndex.value - 1].key)
+    }
+  }
+}
+
+watch(
+  () => program.enabledModules,
+  () => {
+    const current = ui.activePivot
+    if (!program.isModuleEnabled(current)) {
+      const fallback = visiblePrimaryPivots.value[0]?.key || 'ayarlar'
+      ui.setActivePivot(fallback)
+    }
+  },
+  { deep: true }
+)
+
+onMounted(async () => {
+  if (!program.isModuleEnabled(ui.activePivot)) {
+    ui.setActivePivot(visiblePrimaryPivots.value[0]?.key || 'ayarlar')
+  }
+
+  const tokenFromUrl = route.query?.token
+  if (typeof tokenFromUrl === 'string' && tokenFromUrl.trim()) {
+    try {
+      await session.bindAttendeeToken(tokenFromUrl)
+      ui.showToast('yaka kartınız bağlantınız üzerinden yüklendi', 'success')
+    } catch (err) {
+      ui.showToast(err?.message || 'bağlantıdaki kod doğrulanamadı', 'error')
+    }
+  } else if (session.attendeeToken) {
+    await session.refreshRegistration()
+  }
+})
+</script>
+
+<template>
+  <div class="attendee-shell" @click="ui.moveGlowFromEvent">
+    <StatusBar @open-queue="selectView('ayarlar')" />
+    <MediaDrawer @go-program="selectView(program.isModuleEnabled('program') ? 'program' : visiblePrimaryPivots[0]?.key || 'ayarlar')" />
+    <LockScreen />
+
+    <div class="attendee-frame">
+      <!-- Dışa taşan Zune HD üst panorama başlığı -->
+      <div class="panorama-band" :class="{ 'panorama-band--subpage': Boolean(activeSecondaryView && !isMenuOpen) }">
+        <!-- Zune HD sol-üst köşeden hafifçe taşan orantılı geri dairesi -->
+        <button
+          v-if="activeSecondaryView && !isMenuOpen"
+          type="button"
+          class="zune-corner-back"
+          title="Ana görünüme dön"
+          aria-label="Geri dön"
+          @click.stop="returnToPrimary"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M19.5 12H5.5M5.5 12L11.5 6M5.5 12L11.5 18"
+              stroke="currentColor"
+              stroke-width="2.6"
+              stroke-linecap="square"
+              stroke-linejoin="miter"
+            />
+          </svg>
+        </button>
+
+        <ZuneWatermark
+          :label="panoramaLabel"
+          :offset-index="isMenuOpen ? 0 : activeSecondaryView ? 0 : activePrimaryIndex"
+          :total-steps="isMenuOpen || activeSecondaryView ? 1 : visiblePrimaryPivots.length"
+        />
+        <button
+          type="button"
+          class="menu-trigger"
+          :aria-expanded="isMenuOpen"
+          @click.stop="isMenuOpen = !isMenuOpen"
+        >
+          {{ isMenuOpen ? 'kapat' : 'menü' }}
+        </button>
+      </div>
+
+      <!-- Windows Phone 8 / 8.1 Turnstile 3D geçişi: yalnızca ayrı menü ve ayrı ikincil ekranlar için -->
+      <div class="wp8-turnstile-stage">
+        <transition :name="ui.enableAnimations ? 'wp8-turnstile' : ''" mode="out-in">
+          <!-- 1) Ayrı Zune HD Dikey Menüsü -->
+          <nav
+            v-if="isMenuOpen"
+            :key="screenLayerKey"
+            class="zune-vertical-menu"
+            aria-label="Zune ana menü"
+          >
+            <div class="zune-menu-group">
+              <button
+                v-for="item in visiblePrimaryPivots"
+                :key="item.key"
+                type="button"
+                class="zune-menu-link zune-pivot-title"
+                :class="{ 'is-active': ui.activePivot === item.key }"
+                @click.stop="selectView(item.key, $event)"
+              >
+                {{ item.label }}
+              </button>
+            </div>
+
+            <div class="zune-rule" />
+
+            <div class="zune-menu-group">
+              <button
+                v-for="sec in visibleSecondaryViews"
+                :key="sec.key"
+                type="button"
+                class="zune-menu-sublink"
+                :class="{ 'is-active': ui.activePivot === sec.key }"
+                @click.stop="selectView(sec.key, $event)"
+              >
+                <strong class="zune-pivot-title">{{ sec.label }}</strong>
+                <span>{{ sec.desc }}</span>
+              </button>
+            </div>
+          </nav>
+
+          <!-- 2) Ayrı İkincil Ekran (destek / nabız / ayarlar) -->
+          <div v-else-if="activeSecondaryView" :key="screenLayerKey" class="subpage-wrap">
+            <header class="subpage-header">
+              <div class="subpage-header__row">
+                <h1 class="subpage-header__title">{{ activeSecondaryView.label }}</h1>
+              </div>
+
+              <div class="zune-accent-track" aria-hidden="true">
+                <div class="zune-accent-bar" :style="accentBarStyle" />
+              </div>
+            </header>
+
+            <main class="pivot-stage">
+              <component :is="activeSecondaryView.component" />
+            </main>
+          </div>
+
+          <!-- 3) Ana Ekran Yatay Zune Pivotu (Zune yatay yönlü kayma animasyonu) -->
+          <div v-else :key="screenLayerKey" class="primary-wrap">
+            <header class="pivot-header" @click="ui.moveGlowFromEvent">
+              <nav
+                v-if="visiblePrimaryPivots.length > 0"
+                ref="navRef"
+                class="pivot-nav"
+                aria-label="Aktif etkinlik modülleri"
+              >
+                <button
+                  v-for="item in visiblePrimaryPivots"
+                  :key="item.key"
+                  type="button"
+                  class="pivot-nav__item"
+                  :class="{ 'is-active': item.key === currentPrimaryPivot?.key }"
+                  :data-pivot="item.key"
+                  @click.stop="selectView(item.key, $event)"
+                >
+                  {{ item.label }}
+                </button>
+              </nav>
+
+              <div class="zune-accent-track" aria-hidden="true">
+                <div class="zune-accent-bar" :style="accentBarStyle" />
+              </div>
+            </header>
+
+            <main
+              class="pivot-stage pivot-stage--clip"
+              @touchstart.passive="onTouchStart"
+              @touchend.passive="onTouchEnd"
+            >
+              <transition :name="ui.enableAnimations ? pivotSlideName : ''" mode="out-in">
+                <component
+                  :is="currentPrimaryPivot.component"
+                  v-if="currentPrimaryPivot"
+                  :key="currentPrimaryPivot.key"
+                />
+                <div v-else key="empty" class="zune-empty">
+                  <strong>aktif üst menü bulunmuyor</strong>
+                  etkinlik görevlisi modülleri aktifleştirdiğinde burada görünecektir.
+                </div>
+              </transition>
+            </main>
+          </div>
+        </transition>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.attendee-shell {
+  position: relative;
+  min-height: 100dvh;
+  padding-top: calc(var(--status-bar-height) + 4px);
+  z-index: 1;
+}
+
+.attendee-frame {
+  position: relative;
+  z-index: 2;
+  max-width: var(--content-max-width);
+  margin: 0 auto;
+  padding-bottom: 3.5rem;
+}
+
+.panorama-band {
+  position: relative;
+  width: 100%;
+  min-height: 2.25rem;
+  overflow: hidden;
+  padding-top: 0.25rem;
+
+  &--subpage {
+    min-height: 3.25rem;
+    padding-top: 2.85rem;
+  }
+}
+
+// Orantılı Zune HD sol-üst köşeden hafif taşan geri butonu
+.zune-corner-back {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  z-index: 5;
+  width: 50px;
+  height: 50px;
+  border-radius: 9999px;
+  border: 2.4px solid #ffffff;
+  background: rgba(0, 0, 0, 0.52);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 5px;
+  padding-left: 5px;
+  transition: transform 0.16s var(--ease-zune), border-color 0.16s ease, color 0.16s ease;
+
+  &:hover {
+    border-color: var(--accent-bright);
+    color: var(--accent-bright);
+    transform: translate(2px, 2px);
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+}
+
+.menu-trigger {
+  position: absolute;
+  top: 0.45rem;
+  right: 1.15rem;
+  z-index: 4;
+  font-size: 0.88rem;
+  font-weight: 400;
+  text-transform: lowercase;
+  color: var(--text-body);
+  padding: 0.2rem 0;
+  transition: color 0.14s ease;
+
+  &:hover {
+    color: var(--accent-bright);
+  }
+}
+
+// WP8 / 8.1 3D Turnstile sahnesi (sol kenar menteşeli sayfa dönüşü)
+.wp8-turnstile-stage {
+  perspective: 1100px;
+  perspective-origin: 0% 35%;
+}
+
+.wp8-turnstile-enter-active {
+  transform-origin: left center;
+  transition: transform 0.34s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.26s ease;
+  backface-visibility: hidden;
+}
+
+.wp8-turnstile-leave-active {
+  transform-origin: left center;
+  transition: transform 0.2s cubic-bezier(0.7, 0, 0.9, 0.4), opacity 0.18s ease;
+  backface-visibility: hidden;
+}
+
+.wp8-turnstile-enter-from {
+  opacity: 0;
+  transform: rotateY(-52deg) translate3d(-14px, 0, 0);
+}
+
+.wp8-turnstile-leave-to {
+  opacity: 0;
+  transform: rotateY(46deg) translate3d(10px, 0, 0);
+}
+
+// Ana ekran Zune yatay yönlü pivot geçişi
+.zune-pivot-next-enter-active,
+.zune-pivot-prev-enter-active {
+  transition: transform 0.28s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.22s ease;
+  will-change: transform, opacity;
+}
+
+.zune-pivot-next-leave-active,
+.zune-pivot-prev-leave-active {
+  transition: transform 0.16s cubic-bezier(0.4, 0, 1, 1), opacity 0.14s ease;
+  will-change: transform, opacity;
+}
+
+.zune-pivot-next-enter-from {
+  opacity: 0;
+  transform: translate3d(52px, 0, 0);
+}
+
+.zune-pivot-next-leave-to {
+  opacity: 0;
+  transform: translate3d(-28px, 0, 0);
+}
+
+.zune-pivot-prev-enter-from {
+  opacity: 0;
+  transform: translate3d(-52px, 0, 0);
+}
+
+.zune-pivot-prev-leave-to {
+  opacity: 0;
+  transform: translate3d(28px, 0, 0);
+}
+
+// Dışa taşan yatay pivot barı
+.pivot-header {
+  margin-bottom: 1.45rem;
+}
+
+.pivot-nav {
+  display: flex;
+  align-items: baseline;
+  gap: 1.35rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0.15rem 2.5rem 0.6rem 1.15rem;
+  scroll-padding-left: 1.15rem;
+  -webkit-overflow-scrolling: touch;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.pivot-nav__item {
+  flex: 0 0 auto;
+  font-family: 'Segoe UI', 'Selawik', 'Open Sans', sans-serif;
+  font-size: clamp(1.38rem, 5.2vw, 1.75rem);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: -0.015em;
+  color: var(--text-dim);
+  transition: color 0.16s var(--ease-zune);
+  white-space: nowrap;
+
+  &:hover {
+    color: rgba(255, 255, 255, 0.65);
+  }
+
+  &.is-active {
+    color: var(--text-primary);
+  }
+}
+
+.zune-accent-track {
+  position: relative;
+  margin: 0 1.15rem;
+  height: 3px;
+  background: var(--hairline-soft);
+  overflow: hidden;
+}
+
+.zune-accent-bar {
+  height: 100%;
+  background: var(--accent-gradient);
+  transition: transform 0.42s var(--ease-zune), width 0.32s var(--ease-zune);
+  will-change: transform;
+}
+
+.subpage-header {
+  margin-bottom: 1.45rem;
+}
+
+.subpage-header__row {
+  display: flex;
+  align-items: center;
+  padding: 0.15rem 1.15rem 0.6rem;
+}
+
+.subpage-header__title {
+  margin: 0;
+  font-size: clamp(1.38rem, 5.2vw, 1.75rem);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.zune-vertical-menu {
+  padding: 0.75rem 1.15rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.zune-menu-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.zune-menu-link {
+  font-size: clamp(2.1rem, 8.8vw, 3rem);
+  color: var(--text-body);
+  padding: 0.1rem 0;
+  transition: color 0.14s ease, transform 0.18s var(--ease-zune);
+
+  &:hover {
+    color: var(--text-primary);
+    transform: translateX(4px);
+  }
+
+  &.is-active {
+    color: var(--accent-bright);
+  }
+}
+
+.zune-menu-sublink {
+  text-align: left;
+  padding: 0.4rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+
+  strong {
+    font-size: 1.55rem;
+    color: var(--text-body);
+    transition: color 0.14s ease;
+  }
+
+  span {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+  }
+
+  &:hover strong,
+  &.is-active strong {
+    color: var(--accent-bright);
+  }
+}
+
+.pivot-stage {
+  padding: 0 1.15rem;
+  min-height: 58dvh;
+
+  &--clip {
+    overflow-x: hidden;
+  }
+}
+</style>

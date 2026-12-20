@@ -1,0 +1,79 @@
+// ============================================================================
+// MedAB Companion — Zune HD Tasarım Sistemi (MedAB Mavisi)
+// Saf OLED siyah, keskin 0px geometri, kart/balon yığını olmayan tipografik düzen
+// ============================================================================
+
+:root {
+  // Arka Plan (OLED)
+  --bg: #000000;
+
+  // Yüzeyler (yalnızca aktif/seçili alan ve ince vurgular için)
+  --surface-1: #091d3d;
+  --surface-2: #0c2d5c;
+
+  // Çizgiler (Hairline)
+  --hairline: #18273d;
+  --hairline-soft: #101b2c;
+
+  // Metin Hiyerarşisi
+  --text-primary: #ffffff;
+  --text-body: #b8c6dc;
+  --text-secondary: #6c7f9d;
+  --text-dim: rgba(184, 198, 220, 0.3);
+
+  // Vurgu Paleti (MedAB Mavisi)
+  --accent: #1d6fe8;
+  --accent-bright: #38bdf8;
+  --accent-light: #60a5fa;
+  --accent-gradient: linear-gradient(90deg, #1d6fe8 0%, #38bdf8 100%);
+  --accent-glow: rgba(29, 111, 232, 0.19);
+  --accent-glow-bright: rgba(56, 189, 248, 0.11);
+  --watermark-color: rgba(96, 165, 250, 0.085);
+
+  // Zune Düz Sistem Renkleri (pastel/saydam kutu yok)
+  --signal-live: #38bdf8;
+  --signal-ok: #60a5fa;
+  --signal-warn: #d97706;
+  --signal-error: #dc2626;
+
+  // Etkileşimli Zune Glow Koordinatları
+  --glow-x: 20%;
+  --glow-y: 10%;
+
+  // Köşeler: Keskin 0px (dairesel ikon butonlar hariç)
+  --radius-none: 0px;
+  --radius-circle: 9999px;
+
+  // Yerleşim
+  --status-bar-height: 28px;
+  --content-max-width: 680px;
+  --staff-max-width: 1080px;
+
+  // Zune Geçiş Eğrisi
+  --ease-zune: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+// Alternatif Palet 1: Buzul
+[data-palette='cyan'] {
+  --accent: #0284c7;
+  --accent-bright: #38bdf8;
+  --accent-light: #7dd3fc;
+  --accent-gradient: linear-gradient(90deg, #0284c7 0%, #7dd3fc 100%);
+  --accent-glow: rgba(56, 189, 248, 0.18);
+  --watermark-color: rgba(125, 211, 252, 0.085);
+}
+
+// Alternatif Palet 2: Yüksek Kontrast OLED
+[data-palette='contrast'] {
+  --surface-1: #071630;
+  --surface-2: #0d2b57;
+  --hairline: #294670;
+  --hairline-soft: #1a3052;
+  --text-body: #e2ecfb;
+  --text-secondary: #98b2d6;
+  --accent: #38bdf8;
+  --accent-bright: #7dd3fc;
+  --accent-light: #bae6fd;
+  --accent-gradient: linear-gradient(90deg, #1d6fe8 0%, #7dd3fc 100%);
+  --watermark-color: rgba(125, 211, 252, 0.11);
+}

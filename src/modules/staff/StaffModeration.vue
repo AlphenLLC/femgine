@@ -1,0 +1,492 @@
+<script setup>
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { fetchPolls, createPoll, updatePollState, deletePoll, subscribePolls } from '@/services/pollService'
+import { fetchQuestions, moderateQuestion, subscribeQuestions } from '@/services/qaService'
+import { fetchSupportTickets, updateSupportTicketStatus, subscribeSupportTickets } from '@/services/supportService'
+import { useProgramStore } from '@/stores/programStore'
+import { useUiStore } from '@/stores/uiStore'
+import StaffPulseManager from './StaffPulseManager.vue'
+
+const program = useProgramStore()
+const ui = useUiStore()
+
+const subTab = ref('qa')
+const qaFilter = ref('pending')
+
+const polls = ref([])
+const questions = ref([])
+const tickets = ref([])
+const busy = ref(false)
+
+const newPollQuestion = ref('')
+const newPollOptions = ref(['', '', ''])
+const confirmDeletePollId = ref(null)
+
+let unsubPolls = null
+let unsubQa = null
+let unsubSupport = null
+
+const filteredQuestions = computed(() => {
+  if (qaFilter.value === 'all') return questions.value
+  return questions.value.filter((q) => q.status === qaFilter.value)
+})
+
+const pendingQaCount = computed(
+  () => questions.value.filter((q) => q.status === 'pending').length
+)
+
+const openTicketCount = computed(
+  () => tickets.value.filter((t) => t.status !== 'resolved').length
+)
+
+async function loadAll() {
+  try {
+    const [p, q, t] = await Promise.all([
+      fetchPolls(program.event?.id, { includeAll: true }),
+      fetchQuestions(program.event?.id, { includeAll: true }),
+      fetchSupportTickets(program.event?.id)
+    ])
+    polls.value = p
+    questions.value = q
+    tickets.value = t
+  } catch (err) {
+    ui.showToast(err?.message || 'moderasyon verileri alınamadı', 'error')
+  }
+}
+
+async function handleModerateQa(msg, status) {
+  try {
+    await moderateQuestion(msg.id, status)
+    msg.status = status
+    ui.showToast('soru durumu güncellendi', 'success', 2000)
+  } catch (err) {
+    ui.showToast(err?.message || 'soru güncellenemedi', 'error')
+  }
+}
+
+async function handleCreatePoll() {
+  busy.value = true
+  try {
+    await createPoll(program.event?.id, newPollQuestion.value, newPollOptions.value)
+    newPollQuestion.value = ''
+    newPollOptions.value = ['', '', '']
+    await loadAll()
+    ui.showToast('yeni anket taslak olarak oluşturuldu', 'success')
+  } catch (err) {
+    ui.showToast(err?.message || 'anket oluşturulamadı', 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function handlePollToggle(poll, nextState) {
+  try {
+    await updatePollState(poll.id, nextState)
+    await loadAll()
+    ui.showToast('anket durumu güncellendi', 'success')
+  } catch (err) {
+    ui.showToast(err?.message || 'anket durumu değiştirilemedi', 'error')
+  }
+}
+
+async function handleDeletePoll(poll) {
+  if (confirmDeletePollId.value !== poll.id) {
+    confirmDeletePollId.value = poll.id
+    return
+  }
+  try {
+    await deletePoll(poll.id)
+    confirmDeletePollId.value = null
+    await loadAll()
+    ui.showToast('anket silindi', 'info')
+  } catch (err) {
+    ui.showToast(err?.message || 'anket silinemedi', 'error')
+  }
+}
+
+async function handleTicketStatus(ticket, status) {
+  try {
+    await updateSupportTicketStatus(ticket.id, status)
+    ticket.status = status
+    ui.showToast('destek kaydı güncellendi', 'info')
+  } catch (err) {
+    ui.showToast(err?.message || 'destek kaydı güncellenemedi', 'error')
+  }
+}
+
+function addOptionField() {
+  if (newPollOptions.value.length < 6) {
+    newPollOptions.value.push('')
+  }
+}
+
+onMounted(async () => {
+  await loadAll()
+  unsubPolls = subscribePolls(program.event?.id, loadAll)
+  unsubQa = subscribeQuestions(program.event?.id, loadAll, { forStaff: true })
+  unsubSupport = subscribeSupportTickets(program.event?.id, loadAll)
+})
+
+onUnmounted(() => {
+  if (unsubPolls) unsubPolls()
+  if (unsubQa) unsubQa()
+  if (unsubSupport) unsubSupport()
+})
+</script>
+
+<template>
+  <section class="staff-mod">
+    <div class="zune-tabs">
+      <button
+        type="button"
+        class="zune-tab zune-num"
+        :class="{ 'is-active': subTab === 'qa' }"
+        @click="subTab = 'qa'"
+      >
+        sorular ({{ pendingQaCount }} bekleyen)
+      </button>
+      <button
+        type="button"
+        class="zune-tab zune-num"
+        :class="{ 'is-active': subTab === 'polls' }"
+        @click="subTab = 'polls'"
+      >
+        anketler ({{ polls.length }})
+      </button>
+      <button
+        type="button"
+        class="zune-tab zune-num"
+        :class="{ 'is-active': subTab === 'support' }"
+        @click="subTab = 'support'"
+      >
+        destek ({{ openTicketCount }} açık)
+      </button>
+      <button
+        type="button"
+        class="zune-tab"
+        :class="{ 'is-active': subTab === 'pulse' }"
+        @click="subTab = 'pulse'"
+      >
+        nabız ve katılım
+      </button>
+    </div>
+
+    <!-- SORU MODERASYONU -->
+    <div v-if="subTab === 'qa'" class="mod-pane">
+      <div class="zune-tabs qa-subtabs">
+        <button
+          v-for="st in ['pending', 'approved', 'answered', 'hidden', 'all']"
+          :key="st"
+          type="button"
+          class="zune-tab"
+          :class="{ 'is-active': qaFilter === st }"
+          @click="qaFilter = st"
+        >
+          {{ st === 'pending' ? 'bekleyen' : st === 'approved' ? 'onaylı' : st === 'answered' ? 'yanıtlandı' : st === 'hidden' ? 'gizli' : 'tümü' }}
+        </button>
+      </div>
+
+      <div v-if="filteredQuestions.length === 0" class="zune-empty">
+        <strong>bu durumda soru yok</strong>
+      </div>
+
+      <div v-else class="mod-list">
+        <article v-for="msg in filteredQuestions" :key="msg.id" class="mod-row">
+          <div class="mod-row__body">
+            <div class="mod-row__meta">
+              <span class="zune-tag">{{ msg.status }}</span>
+              <span>{{ msg.author_label || 'Anonim' }}</span>
+              <span class="zune-num">{{ msg.vote_count }} oy</span>
+            </div>
+            <p class="mod-row__text">{{ msg.body }}</p>
+          </div>
+          <div class="mod-row__actions">
+            <button
+              type="button"
+              class="zune-action"
+              :disabled="msg.status === 'approved'"
+              @click="handleModerateQa(msg, 'approved')"
+            >
+              onayla
+            </button>
+            <button
+              type="button"
+              class="zune-action zune-action--muted"
+              :disabled="msg.status === 'answered'"
+              @click="handleModerateQa(msg, 'answered')"
+            >
+              yanıtlandı
+            </button>
+            <button
+              type="button"
+              class="zune-action zune-action--danger"
+              :disabled="msg.status === 'hidden'"
+              @click="handleModerateQa(msg, 'hidden')"
+            >
+              gizle
+            </button>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <!-- ANKET YÖNETİMİ -->
+    <div v-if="subTab === 'polls'" class="mod-pane">
+      <form class="poll-create" @submit.prevent="handleCreatePoll">
+        <h3 class="zune-subhead">yeni anket oluştur</h3>
+        <input
+          v-model="newPollQuestion"
+          class="zune-input"
+          type="text"
+          placeholder="anket sorusu..."
+          required
+        />
+        <div class="poll-opt-inputs">
+          <input
+            v-for="(_, idx) in newPollOptions"
+            :key="idx"
+            v-model="newPollOptions[idx]"
+            class="zune-input"
+            type="text"
+            :placeholder="`seçenek ${idx + 1}`"
+          />
+        </div>
+        <div class="poll-create__actions">
+          <button type="button" class="zune-action zune-action--muted" @click="addOptionField">
+            + seçenek ekle
+          </button>
+          <button type="submit" class="zune-btn zune-btn--primary zune-btn--sm" :disabled="busy">
+            anketi oluştur
+          </button>
+        </div>
+      </form>
+
+      <div class="zune-rule" />
+
+      <div class="mod-list">
+        <article
+          v-for="poll in polls"
+          :key="poll.id"
+          class="poll-admin"
+          :class="{ 'poll-admin--live': poll.is_active && !poll.is_closed }"
+        >
+          <div class="poll-admin__top">
+            <span
+              class="zune-tag"
+              :class="poll.is_active && !poll.is_closed ? 'zune-tag--live' : poll.is_closed ? 'zune-tag--warn' : ''"
+            >
+              <span v-if="poll.is_active && !poll.is_closed" class="zune-live-sq" />
+              {{ poll.is_closed ? 'kapalı' : poll.is_active ? 'canlı' : 'taslak' }}
+            </span>
+
+            <div class="poll-admin__btns">
+              <button
+                type="button"
+                class="zune-action"
+                :disabled="poll.is_active && !poll.is_closed"
+                @click="handlePollToggle(poll, { is_active: true, is_closed: false })"
+              >
+                canlıya al
+              </button>
+              <button
+                type="button"
+                class="zune-action zune-action--muted"
+                :disabled="poll.is_closed"
+                @click="handlePollToggle(poll, { is_active: false, is_closed: true })"
+              >
+                kapat
+              </button>
+              <button
+                type="button"
+                class="zune-action zune-action--danger"
+                @click="handleDeletePoll(poll)"
+              >
+                {{ confirmDeletePollId === poll.id ? 'onayla: sil' : 'sil' }}
+              </button>
+              <button
+                v-if="confirmDeletePollId === poll.id"
+                type="button"
+                class="zune-action zune-action--muted"
+                @click="confirmDeletePollId = null"
+              >
+                vazgeç
+              </button>
+            </div>
+          </div>
+
+          <h3 class="poll-admin__q">{{ poll.question }}</h3>
+          <ul class="poll-admin__opts">
+            <li v-for="opt in poll.options" :key="opt.id">
+              <span>{{ opt.label }}</span>
+              <span class="zune-num">{{ opt.vote_count }} oy</span>
+            </li>
+          </ul>
+        </article>
+      </div>
+    </div>
+
+    <!-- DESTEK BİLDİRİMLERİ -->
+    <div v-if="subTab === 'support'" class="mod-pane">
+      <div v-if="tickets.length === 0" class="zune-empty">
+        <strong>gelen destek bildirimi yok</strong>
+      </div>
+      <div v-else class="mod-list">
+        <article v-for="t in tickets" :key="t.id" class="mod-row">
+          <div class="mod-row__body">
+            <div class="mod-row__meta">
+              <span
+                class="zune-tag"
+                :class="t.status === 'resolved' ? 'zune-tag--ok' : t.status === 'in_progress' ? 'zune-tag--live' : 'zune-tag--warn'"
+              >
+                {{ t.status }}
+              </span>
+              <span>{{ t.category }}</span>
+            </div>
+            <p class="mod-row__text">{{ t.note }}</p>
+          </div>
+          <div class="mod-row__actions">
+            <button
+              type="button"
+              class="zune-action zune-action--muted"
+              :disabled="t.status === 'in_progress'"
+              @click="handleTicketStatus(t, 'in_progress')"
+            >
+              işleme al
+            </button>
+            <button
+              type="button"
+              class="zune-action"
+              :disabled="t.status === 'resolved'"
+              @click="handleTicketStatus(t, 'resolved')"
+            >
+              çözüldü
+            </button>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <!-- NABIZ & KATILIM KOŞULLARI -->
+    <StaffPulseManager v-if="subTab === 'pulse'" />
+  </section>
+</template>
+
+<style scoped lang="scss">
+.staff-mod,
+.mod-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.qa-subtabs {
+  font-size: 0.88rem;
+}
+
+.mod-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.mod-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.2rem;
+  flex-wrap: wrap;
+  padding: 0.95rem 0;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+
+.mod-row__body {
+  flex: 1 1 320px;
+}
+
+.mod-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.3rem;
+}
+
+.mod-row__text {
+  margin: 0;
+  font-size: 0.98rem;
+  color: var(--text-primary);
+}
+
+.mod-row__actions {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.poll-create {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.poll-opt-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.65rem 1rem;
+}
+
+.poll-create__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.poll-admin {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--hairline-soft);
+
+  &--live {
+    background: var(--surface-1);
+    border-left: 3px solid var(--accent-bright);
+    border-bottom-color: transparent;
+    padding: 1rem;
+    margin: 0.35rem 0;
+  }
+}
+
+.poll-admin__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.poll-admin__btns {
+  display: flex;
+  gap: 1rem;
+}
+
+.poll-admin__q {
+  margin: 0 0 0.75rem;
+  font-size: 1.18rem;
+  font-weight: 300;
+}
+
+.poll-admin__opts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.88rem;
+    color: var(--text-body);
+  }
+}
+</style>

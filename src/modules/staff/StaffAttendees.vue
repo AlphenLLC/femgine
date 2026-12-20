@@ -1,0 +1,235 @@
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { fetchRegistrations, verifyQrCheckin, claimMealCoupon } from '@/services/qrService'
+import { useProgramStore } from '@/stores/programStore'
+import { useUiStore } from '@/stores/uiStore'
+
+const program = useProgramStore()
+const ui = useUiStore()
+
+const registrations = ref([])
+const loading = ref(false)
+const busyId = ref(null)
+const query = ref('')
+const filter = ref('all')
+
+const filteredList = computed(() => {
+  const q = query.value.trim().toLocaleLowerCase('tr')
+  return registrations.value.filter((reg) => {
+    if (filter.value === 'pending' && reg.checked_in_at) return false
+    if (!q) return true
+    return (
+      reg.full_name?.toLocaleLowerCase('tr').includes(q) ||
+      reg.group_label?.toLocaleLowerCase('tr').includes(q) ||
+      reg.seat_label?.toLocaleLowerCase('tr').includes(q) ||
+      reg.checkin_token?.toLocaleLowerCase('tr').includes(q)
+    )
+  })
+})
+
+const checkedInCount = computed(
+  () => registrations.value.filter((r) => Boolean(r.checked_in_at)).length
+)
+
+async function load() {
+  loading.value = true
+  try {
+    registrations.value = await fetchRegistrations(program.event?.id)
+  } catch (err) {
+    ui.showToast(err?.message || 'katılımcı listesi yüklenemedi', 'error')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleManualCheckin(reg) {
+  busyId.value = reg.id
+  try {
+    const res = await verifyQrCheckin(reg.checkin_token)
+    ui.showToast(res?.message || 'giriş onaylandı', res?.ok ? 'success' : 'warn')
+    await load()
+  } catch (err) {
+    ui.showToast(err?.message || 'manuel giriş onaylanamadı', 'error')
+  } finally {
+    busyId.value = null
+  }
+}
+
+async function handleManualMeal(reg) {
+  busyId.value = `meal-${reg.id}`
+  try {
+    const res = await claimMealCoupon(reg.meal_token)
+    ui.showToast(res?.message || 'yemek kuponu düşüldü', res?.ok ? 'success' : 'warn')
+    await load()
+  } catch (err) {
+    ui.showToast(err?.message || 'yemek kuponu işlenemedi', 'error')
+  } finally {
+    busyId.value = null
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <section class="staff-attendees">
+    <div class="att-toolbar">
+      <input
+        v-model="query"
+        class="zune-input att-search"
+        type="search"
+        placeholder="ad, grup, koltuk veya kod ara..."
+      />
+
+      <div class="att-bar-right">
+        <div class="zune-tabs">
+          <button
+            type="button"
+            class="zune-tab zune-num"
+            :class="{ 'is-active': filter === 'all' }"
+            @click="filter = 'all'"
+          >
+            tümü ({{ registrations.length }})
+          </button>
+          <button
+            type="button"
+            class="zune-tab zune-num"
+            :class="{ 'is-active': filter === 'pending' }"
+            @click="filter = 'pending'"
+          >
+            bekleyen ({{ registrations.length - checkedInCount }})
+          </button>
+        </div>
+
+        <button type="button" class="zune-action zune-action--muted" @click="load">
+          yenile
+        </button>
+      </div>
+    </div>
+
+    <div v-if="loading && registrations.length === 0" class="zune-empty">
+      <strong>katılımcılar yükleniyor</strong>
+    </div>
+
+    <div v-else-if="filteredList.length === 0" class="zune-empty">
+      <strong>eşleşen katılımcı yok</strong>
+    </div>
+
+    <div v-else class="att-list">
+      <article v-for="reg in filteredList" :key="reg.id" class="att-row">
+        <div class="att-row__info">
+          <div class="att-row__name">
+            <strong>{{ reg.full_name }}</strong>
+            <span class="att-row__seat">{{ reg.seat_label || '—' }}</span>
+          </div>
+          <div class="att-row__sub">
+            <span>{{ reg.group_label || 'Katılımcı' }}</span>
+            <span class="zune-num">{{ reg.checkin_token }}</span>
+          </div>
+        </div>
+
+        <div class="att-row__actions">
+          <span v-if="reg.checked_in_at" class="zune-tag zune-tag--ok">
+            giriş onaylı
+          </span>
+          <button
+            v-else
+            type="button"
+            class="zune-btn zune-btn--primary zune-btn--sm"
+            :disabled="busyId === reg.id"
+            @click="handleManualCheckin(reg)"
+          >
+            girişi onayla
+          </button>
+
+          <span v-if="reg.meal_claimed_at" class="zune-tag zune-tag--warn">
+            yemek aldı
+          </span>
+          <button
+            v-else
+            type="button"
+            class="zune-action"
+            :disabled="busyId === `meal-${reg.id}`"
+            @click="handleManualMeal(reg)"
+          >
+            yemek düş
+          </button>
+        </div>
+      </article>
+    </div>
+  </section>
+</template>
+
+<style scoped lang="scss">
+.staff-attendees {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.att-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  flex-wrap: wrap;
+}
+
+.att-search {
+  flex: 1 1 280px;
+}
+
+.att-bar-right {
+  display: flex;
+  align-items: baseline;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.att-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.att-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+
+.att-row__name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+
+  strong {
+    font-size: 1.12rem;
+    font-weight: 300;
+  }
+}
+
+.att-row__seat {
+  font-size: 0.84rem;
+  color: var(--accent-light);
+}
+
+.att-row__sub {
+  margin-top: 0.18rem;
+  display: flex;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.att-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+}
+</style>
