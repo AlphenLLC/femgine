@@ -101,16 +101,21 @@ async function handleSubmit() {
   try {
     await submitQuestion(program.event?.id, { body: clean, authorLabel })
     bodyInput.value = ''
-    ui.showToast('sorunuz iletildi, onaylandığında listede görünecektir', 'success')
+    ui.showToast('Sorunuz iletildi. Görevli onayından sonra listede görünecektir.', 'success')
     await load({ silent: true })
   } catch (err) {
-    queue.enqueue('qa_submit', `Soru: ${clean.slice(0, 36)}`, {
-      eventId: program.event?.id,
-      body: clean,
-      authorLabel
-    })
-    bodyInput.value = ''
-    ui.showToast(err?.message || 'bağlantı yok: sorunuz kuyruğa eklendi', 'warn')
+    const isNetworkErr = !navigator.onLine || /network|fetch|timeout/i.test(err?.message || '')
+    if (isNetworkErr) {
+      queue.enqueue('qa_submit', `Soru: ${clean.slice(0, 36)}`, {
+        eventId: program.event?.id,
+        body: clean,
+        authorLabel
+      })
+      bodyInput.value = ''
+      ui.showToast('Bağlantı yok: Sorunuz kuyruğa alındı, bağlantı gelince gönderilecek.', 'warn')
+    } else {
+      ui.showToast(err?.message || 'Sorunuz şu an gönderilemedi, lütfen tekrar deneyin.', 'error')
+    }
   } finally {
     submitting.value = false
   }

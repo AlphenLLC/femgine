@@ -24,7 +24,7 @@ export async function submitSupportTicket(eventId, { category, note }) {
     return ticket
   }
 
-  const { data, error } = await supabase
+  const { error } = await supabase
     .from('support_tickets')
     .insert({
       event_id: targetEventId,
@@ -32,12 +32,17 @@ export async function submitSupportTicket(eventId, { category, note }) {
       note: cleanNote,
       status: 'open'
     })
-    .select()
-    .single()
 
   if (error) throw error
   await broadcastPing(targetEventId, 'support')
-  return data
+  return {
+    id: `open-${Date.now()}`,
+    event_id: targetEventId,
+    category,
+    note: cleanNote,
+    status: 'open',
+    created_at: new Date().toISOString()
+  }
 }
 
 export async function fetchSupportTickets(eventId) {

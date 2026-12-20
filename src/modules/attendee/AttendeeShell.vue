@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useUiStore } from '@/stores/uiStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useProgramStore } from '@/stores/programStore'
+import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
 import StatusBar from '@/components/StatusBar.vue'
 import ZuneWatermark from '@/components/ZuneWatermark.vue'
 import MediaDrawer from '@/components/MediaDrawer.vue'
@@ -35,6 +36,7 @@ const route = useRoute()
 const ui = useUiStore()
 const session = useSessionStore()
 const program = useProgramStore()
+const queue = useOfflineQueueStore()
 
 const navRef = ref(null)
 const isMenuOpen = ref(false)
@@ -104,8 +106,24 @@ function selectView(key, event) {
   ui.setActivePivot(key)
   nextTick(() => {
     const activeBtn = navRef.value?.querySelector(`[data-pivot="${key}"]`)
-    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' })
+    // Seçilen sekme ekrandaysa olduğu yerde kalır, yalnızca dışarıda kaldıysa yumuşakça görünür alana getirilir
+    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' })
   })
+}
+
+async function handleQueueTap() {
+  if (!queue.isOnline) {
+    ui.showToast('İnternet bağlantısı bekleniyor. Bağlantı geldiğinde bekleyen işlemler kendiliğinden gönderilir.', 'warn')
+    return
+  }
+  const res = await queue.syncQueue()
+  if (res.synced > 0 && res.failed === 0) {
+    ui.showToast(`${res.synced} bekleyen işlem gönderildi.`, 'success')
+  } else if (res.failed > 0) {
+    ui.showToast('Bazı işlemler gönderilemedi. Ayarlar bölümünden kuyruğu kontrol edebilirsiniz.', 'warn')
+  } else {
+    ui.showToast('Gönderilecek bekleyen işlem yok.', 'info')
+  }
 }
 
 function returnToPrimary() {
@@ -169,7 +187,7 @@ onMounted(async () => {
 
 <template>
   <div class="attendee-shell" @click="ui.moveGlowFromEvent">
-    <StatusBar @open-queue="selectView('ayarlar')" />
+    <StatusBar @open-queue="handleQueueTap" />
     <MediaDrawer @go-program="selectView(program.isModuleEnabled('program') ? 'program' : visiblePrimaryPivots[0]?.key || 'ayarlar')" />
     <LockScreen />
 

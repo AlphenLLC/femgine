@@ -17,8 +17,17 @@ let unsubRegistration = null
 
 onMounted(async () => {
   queue.bindNetworkListeners((res) => {
-    ui.showToast(`${res.synced} çevrimdışı işlem senkronize edildi.`, 'success')
+    ui.showToast(`${res.synced} bekleyen işlem gönderildi.`, 'success')
   })
+
+  // Açılışta internet varsa bekleyen çevrimdışı kuyruğu otomatik temizle
+  if (queue.isOnline && queue.pendingCount > 0) {
+    queue.syncQueue().then((res) => {
+      if (res.synced > 0) {
+        ui.showToast(`${res.synced} bekleyen işlem gönderildi.`, 'success')
+      }
+    }).catch(() => {})
+  }
 
   try {
     await program.loadProgram()

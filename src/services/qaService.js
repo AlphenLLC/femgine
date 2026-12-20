@@ -53,7 +53,7 @@ export async function submitQuestion(eventId, { body, authorLabel }) {
     return created
   }
 
-  const { data, error } = await supabase
+  const { error } = await supabase
     .from('qa_messages')
     .insert({
       event_id: targetEventId,
@@ -62,12 +62,18 @@ export async function submitQuestion(eventId, { body, authorLabel }) {
       vote_count: 0,
       status: 'pending'
     })
-    .select()
-    .single()
 
   if (error) throw error
   await broadcastPing(targetEventId, 'qa_staff')
-  return data
+  return {
+    id: `pending-${Date.now()}`,
+    event_id: targetEventId,
+    body: cleanBody,
+    author_label: cleanAuthor,
+    vote_count: 0,
+    status: 'pending',
+    created_at: new Date().toISOString()
+  }
 }
 
 export async function upvoteQuestion(messageId, voterToken) {

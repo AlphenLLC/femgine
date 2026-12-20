@@ -92,22 +92,27 @@ async function handleSend() {
       created_at: created?.created_at || new Date().toISOString()
     })
     note.value = ''
-    ui.showToast('destek bildiriminiz görevli ekibine iletildi', 'success')
-  } catch {
-    queue.enqueue('support_ticket', `Destek: ${categoryLabel(selectedCategory.value)}`, {
-      eventId: program.event?.id,
-      category: selectedCategory.value,
-      note: fullNote
-    })
-    recordSent({
-      id: `queued-${Date.now()}`,
-      category: selectedCategory.value,
-      note: fullNote,
-      queued: true,
-      created_at: new Date().toISOString()
-    })
-    note.value = ''
-    ui.showToast('bağlantı yok: bildiriminiz kuyruğa eklendi', 'warn')
+    ui.showToast('Destek bildiriminiz görevli ekibine iletildi.', 'success')
+  } catch (err) {
+    const isNetworkErr = !navigator.onLine || /network|fetch|timeout/i.test(err?.message || '')
+    if (isNetworkErr) {
+      queue.enqueue('support_ticket', `Destek: ${categoryLabel(selectedCategory.value)}`, {
+        eventId: program.event?.id,
+        category: selectedCategory.value,
+        note: fullNote
+      })
+      recordSent({
+        id: `queued-${Date.now()}`,
+        category: selectedCategory.value,
+        note: fullNote,
+        queued: true,
+        created_at: new Date().toISOString()
+      })
+      note.value = ''
+      ui.showToast('Bağlantı yok: Bildiriminiz kuyruğa alındı, bağlantı gelince gönderilecek.', 'warn')
+    } else {
+      ui.showToast(err?.message || 'Bildiriminiz gönderilemedi, lütfen tekrar deneyin.', 'error')
+    }
   } finally {
     sending.value = false
   }
