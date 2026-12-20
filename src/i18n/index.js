@@ -342,7 +342,7 @@ export const MESSAGES = {
     "ping.clear": "temizle",
     "ping.emptyTitle": "henüz çağrı yok",
     "ping.emptyDesc":
-      "Ekip içi pingler veritabanına yazılmaz; yalnızca açık görevli cihazlarına anlık olarak iletilir.",
+      "Gönderilen ve gelen ekip çağrıları burada anlık olarak görünür.",
     "ping.ackBtn": "geliyorum",
     "ping.ackedLabel": "yolda",
     "ping.ackedSelf": "onaylandı",
@@ -355,7 +355,6 @@ export const MESSAGES = {
     "ping.toastCooldown": "yeni ping göndermek için kısa bir an bekleyin",
     "ping.toastAcked": "{name}: geliyorum",
     "ping.toastSendErr": "ping gönderilemedi",
-    "ping.quotaHint": "sıfır db sorgusu · izole görevli kanalı",
 
     // Apple / iOS Ana Ekrana Ekle
     "a2hs.title": "ana ekrana ekle (iphone / ipad)",
@@ -720,7 +719,7 @@ export const MESSAGES = {
     "ping.clear": "clear",
     "ping.emptyTitle": "no pings yet",
     "ping.emptyDesc":
-      "Staff pings do not write to the database; they are delivered instantly to connected staff devices only.",
+      "Incoming and outgoing staff pings appear here live.",
     "ping.ackBtn": "on my way",
     "ping.ackedLabel": "on the way",
     "ping.ackedSelf": "acknowledged",
@@ -733,7 +732,6 @@ export const MESSAGES = {
     "ping.toastCooldown": "wait a moment before sending another ping",
     "ping.toastAcked": "{name}: on my way",
     "ping.toastSendErr": "could not send ping",
-    "ping.quotaHint": "zero db queries · isolated staff channel",
 
     // Apple / iOS Add to Home Screen
     "a2hs.title": "add to home screen (iphone / ipad)",

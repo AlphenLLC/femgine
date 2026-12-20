@@ -153,125 +153,56 @@ function formatTime(iso) {
 
 <template>
   <section class="staff-ping">
-    <!-- Üst satır: Görev noktam + ses kontrolü -->
-    <div class="ping-top">
-      <div class="ping-station-wrap">
-        <div class="ping-section-head">
-          <span class="zune-label">{{ t('ping.myStation') }}</span>
-          <span class="ping-quota">{{ t('ping.quotaHint') }}</span>
-        </div>
-        <div class="zune-tabs ping-stations" role="radiogroup" :aria-label="t('ping.myStation')">
-          <button
-            v-for="st in STATIONS"
-            :key="st"
-            type="button"
-            class="zune-tab"
-            :class="{ 'is-active': myStation === st }"
-            @click="emit('change-station', st)"
-          >
-            {{ stationLabel(st) }}
-          </button>
-        </div>
-      </div>
-
-      <div class="ping-audio-controls">
+    <!-- 1. Görev noktam -->
+    <div class="ping-group">
+      <h3 class="zune-subhead">{{ t('ping.myStation') }}</h3>
+      <div class="zune-tabs ping-stations" role="radiogroup" :aria-label="t('ping.myStation')">
         <button
+          v-for="st in STATIONS"
+          :key="st"
           type="button"
-          class="zune-action"
-          :class="{ 'zune-action--muted': !soundEnabled }"
-          @click="emit('toggle-sound')"
+          class="zune-tab"
+          :class="{ 'is-active': myStation === st }"
+          @click="emit('change-station', st)"
         >
-          {{ soundEnabled ? t('ping.soundOn') : t('ping.soundOff') }}
-        </button>
-        <button
-          type="button"
-          class="zune-action zune-action--muted"
-          @click="emit('test-sound')"
-        >
-          {{ t('ping.testSound') }}
+          {{ stationLabel(st) }}
         </button>
       </div>
     </div>
-
-    <!-- Arka plan sistem bildirimi (Web Push) kontrol satırı -->
-    <div class="ping-push-bar">
-      <div class="ping-push-bar__copy">
-        <span
-          class="zune-tag"
-          :class="
-            pushSubscribed
-              ? 'zune-tag--live'
-              : pushPermission === 'denied'
-                ? 'zune-tag--error'
-                : ''
-          "
-        >
-          <span v-if="pushSubscribed" class="zune-live-sq" />
-          {{
-            !pushSupported
-              ? t('ping.pushUnsupported')
-              : pushPermission === 'denied'
-                ? t('ping.pushDenied')
-                : pushSubscribed
-                  ? t('ping.pushOn')
-                  : t('ping.pushOff')
-          }}
-        </span>
-        <span class="ping-push-bar__hint">
-          {{ pushSubscribed ? t('ping.pushHintActive') : t('ping.pushHintOff') }}
-        </span>
-      </div>
-
-      <button
-        v-if="pushSupported && pushPermission !== 'denied'"
-        type="button"
-        class="zune-btn zune-btn--sm"
-        :class="pushSubscribed ? '' : 'zune-btn--primary'"
-        :disabled="pushBusy"
-        @click="emit('toggle-push')"
-      >
-        {{
-          pushBusy
-            ? t('ping.pushBusy')
-            : pushSubscribed
-              ? t('ping.pushOn')
-              : t('ping.pushOff')
-        }}
-      </button>
-    </div>
-
-    <AppleInstallPrompt mode="inline" staff-hint class="ping-ios-hint" />
 
     <div class="zune-rule" />
 
-    <!-- Çevrimiçi görevliler (Presence) & Hedef seçimi -->
-    <div class="ping-section">
-      <div class="ping-section-head">
-        <span class="zune-label">
-          {{ t('ping.onlineTitle') }} · {{ onlineStaff.length }}
-        </span>
+    <!-- 2. Çevrimiçi ekip & hedef seçimi (kutusuz Zune tipografik liste) -->
+    <div class="ping-group">
+      <div class="ping-head">
+        <h3 class="zune-subhead">
+          {{ t('ping.onlineTitle') }}
+          <span class="ping-count">{{ onlineStaff.length }}</span>
+        </h3>
         <span class="ping-target-summary">
           {{ t('ping.targetLabel') }}: <strong>{{ effectiveTargetLabel }}</strong>
         </span>
       </div>
 
-      <div class="online-roster">
+      <div class="roster-list">
         <button
           type="button"
-          class="roster-tile"
+          class="roster-item"
           :class="{ 'is-selected': effectiveTargetId === 'all' }"
           @click="selectedTargetId = 'all'"
         >
-          <span class="zune-live-sq" />
-          <span class="roster-tile__name">{{ t('ping.allStaff') }}</span>
-          <span class="roster-tile__meta">{{ onlineStaff.length }}</span>
+          <span class="roster-item__bar" />
+          <span class="roster-item__text">
+            <strong>{{ t('ping.allStaff') }}</strong>
+            <small>{{ onlineStaff.length }}</small>
+          </span>
         </button>
 
         <button
           v-for="member in onlineStaff"
           :key="member.user_id"
           type="button"
-          class="roster-tile"
+          class="roster-item"
           :class="{
             'is-selected': effectiveTargetId === member.user_id,
             'is-self': member.user_id === myUserId
@@ -279,23 +210,23 @@ function formatTime(iso) {
           :disabled="member.user_id === myUserId"
           @click="selectTarget(member)"
         >
-          <span class="zune-live-sq" />
-          <span class="roster-tile__name">
-            {{ member.name }}
-            <span v-if="member.user_id === myUserId" class="roster-tile__self">
-              ({{ t('ping.you') }})
-            </span>
+          <span class="roster-item__bar" />
+          <span class="roster-item__text">
+            <strong>
+              {{ member.name }}
+              <em v-if="member.user_id === myUserId">({{ t('ping.you') }})</em>
+            </strong>
+            <small>{{ stationLabel(member.station) }}</small>
           </span>
-          <span class="roster-tile__meta">{{ stationLabel(member.station) }}</span>
         </button>
       </div>
     </div>
 
     <div class="zune-rule" />
 
-    <!-- Hızlı çağrı döşemeleri + tek satırlık not -->
-    <form class="ping-composer" @submit.prevent="submitPing">
-      <span class="zune-label">{{ t('ping.presetsTitle') }}</span>
+    <!-- 3. Hızlı çağrı + tek satırlık not -->
+    <form class="ping-group" @submit.prevent="submitPing">
+      <h3 class="zune-subhead">{{ t('ping.presetsTitle') }}</h3>
 
       <div class="preset-grid">
         <button
@@ -335,10 +266,10 @@ function formatTime(iso) {
 
     <div class="zune-rule" />
 
-    <!-- Canlı telsiz akışı (geçici oturum belleği, 0 DB) -->
-    <div class="ping-feed">
-      <div class="ping-section-head">
-        <span class="zune-label">{{ t('ping.feedTitle') }}</span>
+    <!-- 4. Canlı telsiz akışı -->
+    <div class="ping-group">
+      <div class="ping-head">
+        <h3 class="zune-subhead">{{ t('ping.feedTitle') }}</h3>
         <button
           v-if="pings.length"
           type="button"
@@ -419,6 +350,62 @@ function formatTime(iso) {
         </li>
       </ul>
     </div>
+
+    <div class="zune-rule" />
+
+    <!-- 5. Ses & Bildirim ayarları (Ayarlar ekranındaki Zune Metro anahtarlarıyla birebir) -->
+    <div class="ping-group">
+      <div class="zune-toggle-row">
+        <button type="button" class="toggle-item" @click="emit('toggle-sound')">
+          <span>
+            <strong>{{ soundEnabled ? t('ping.soundOn') : t('ping.soundOff') }}</strong>
+          </span>
+          <span class="zune-switch" :class="{ 'is-on': soundEnabled }">
+            <span class="zune-switch__thumb" />
+          </span>
+        </button>
+        <button
+          type="button"
+          class="zune-action zune-action--muted"
+          @click="emit('test-sound')"
+        >
+          {{ t('ping.testSound') }}
+        </button>
+      </div>
+
+      <button
+        type="button"
+        class="toggle-item"
+        :disabled="!pushSupported || pushPermission === 'denied' || pushBusy"
+        @click="emit('toggle-push')"
+      >
+        <span>
+          <strong>
+            {{
+              !pushSupported
+                ? t('ping.pushUnsupported')
+                : pushPermission === 'denied'
+                  ? t('ping.pushDenied')
+                  : pushBusy
+                    ? t('ping.pushBusy')
+                    : pushSubscribed
+                      ? t('ping.pushOn')
+                      : t('ping.pushOff')
+            }}
+          </strong>
+          <small>{{ pushSubscribed ? t('ping.pushHintActive') : t('ping.pushHintOff') }}</small>
+        </span>
+        <span
+          v-if="pushSupported && pushPermission !== 'denied'"
+          class="zune-switch"
+          :class="{ 'is-on': pushSubscribed }"
+        >
+          <span class="zune-switch__thumb" />
+        </span>
+      </button>
+
+      <AppleInstallPrompt mode="inline" staff-hint class="ping-ios-hint" />
+    </div>
   </section>
 </template>
 
@@ -428,70 +415,28 @@ function formatTime(iso) {
   flex-direction: column;
 }
 
-.ping-top {
+.ping-group {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0.75rem;
 }
 
-.ping-station-wrap {
-  flex: 1 1 280px;
-  min-width: 0;
-}
-
-.ping-section-head {
+.ping-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
-  margin-bottom: 0.55rem;
 }
 
-.ping-quota {
-  font-size: 0.76rem;
-  color: var(--text-secondary);
-  text-transform: lowercase;
+.ping-count {
+  margin-left: 0.35rem;
+  font-size: 0.92rem;
+  color: var(--accent-bright);
 }
 
 .ping-stations {
-  gap: 1rem;
-}
-
-.ping-audio-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.9rem;
-}
-
-.ping-push-bar {
-  margin-top: 1rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--hairline-soft);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.85rem;
-  flex-wrap: wrap;
-}
-
-.ping-push-bar__copy {
-  display: flex;
-  flex-direction: column;
-  gap: 0.16rem;
-  min-width: 0;
-  flex: 1 1 220px;
-}
-
-.ping-push-bar__hint {
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-}
-
-.ping-ios-hint {
-  margin-top: 0.85rem;
+  gap: 1.15rem;
 }
 
 .ping-target-summary {
@@ -505,74 +450,81 @@ function formatTime(iso) {
   }
 }
 
-.online-roster {
+// Kutusuz Zune HD çevrimiçi ekip seçicisi
+.roster-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.55rem 1.35rem;
 }
 
-.roster-tile {
+.roster-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.42rem 0.75rem;
-  background: transparent;
-  border: 1px solid var(--hairline);
-  border-radius: 0;
-  color: var(--text-body);
-  font-size: 0.86rem;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  gap: 0.6rem;
+  padding: 0.35rem 0;
+  text-align: left;
+  transition: opacity 0.14s ease;
 
-  &:hover:not(:disabled) {
-    border-color: var(--accent-light);
+  &:hover:not(:disabled) .roster-item__text strong {
     color: var(--text-primary);
   }
 
   &.is-selected {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #ffffff;
-
-    .zune-live-sq {
-      background: #ffffff;
+    .roster-item__bar {
+      width: 6px;
+      background: var(--accent-bright);
     }
 
-    .roster-tile__meta {
-      color: rgba(255, 255, 255, 0.85);
+    .roster-item__text strong {
+      color: var(--text-primary);
     }
   }
 
   &.is-self {
-    opacity: 0.6;
+    opacity: 0.45;
     cursor: default;
   }
 }
 
-.roster-tile__name {
-  font-weight: 400;
+.roster-item__bar {
+  width: 3px;
+  height: 26px;
+  background: var(--hairline);
+  flex-shrink: 0;
+  transition: width 0.16s var(--ease-zune), background-color 0.16s ease;
 }
 
-.roster-tile__self {
-  color: var(--text-secondary);
-  font-size: 0.78rem;
-}
-
-.roster-tile__meta {
-  font-size: 0.76rem;
-  color: var(--text-secondary);
-  text-transform: lowercase;
-}
-
-.ping-composer {
+.roster-item__text {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  line-height: 1.2;
+
+  strong {
+    font-size: 0.96rem;
+    font-weight: 300;
+    color: var(--text-body);
+    transition: color 0.14s ease;
+
+    em {
+      font-style: normal;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      margin-left: 0.2rem;
+    }
+  }
+
+  small {
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+    text-transform: lowercase;
+  }
 }
 
+// Zune Metro hızlı çağrı döşemeleri (düz, keskin, çerçevesiz)
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
+  gap: 0.45rem;
 
   @media (min-width: 640px) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -584,22 +536,23 @@ function formatTime(iso) {
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-end;
-  gap: 0.18rem;
-  min-height: 70px;
-  padding: 0.72rem 0.85rem;
+  gap: 0.14rem;
+  min-height: 74px;
+  padding: 0.75rem 0.85rem;
   background: var(--surface-1);
-  border: 1px solid var(--hairline);
+  border-left: 3px solid var(--hairline);
   border-radius: 0;
   text-align: left;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 
   &:hover {
-    border-color: var(--accent-light);
+    background: var(--surface-2);
+    border-left-color: var(--accent-bright);
   }
 
   &.is-active {
     background: var(--accent);
-    border-color: var(--accent);
+    border-left-color: #ffffff;
 
     .preset-tile__title,
     .preset-tile__sub {
@@ -608,22 +561,23 @@ function formatTime(iso) {
   }
 
   &--urgent {
-    border-color: rgba(220, 38, 38, 0.45);
+    border-left-color: #dc2626;
 
     &:hover {
-      border-color: #dc2626;
+      background: rgba(185, 28, 28, 0.28);
+      border-left-color: #ef4444;
     }
 
     &.is-active {
       background: #b91c1c;
-      border-color: #b91c1c;
+      border-left-color: #ffffff;
     }
   }
 }
 
 .preset-tile__title {
-  font-size: 0.96rem;
-  font-weight: 400;
+  font-size: 1rem;
+  font-weight: 300;
   text-transform: lowercase;
   color: var(--text-primary);
 }
@@ -657,6 +611,7 @@ function formatTime(iso) {
   }
 }
 
+// Canlı telsiz akışı
 .feed-list {
   list-style: none;
   margin: 0;
@@ -664,7 +619,7 @@ function formatTime(iso) {
 }
 
 .feed-row {
-  padding: 0.9rem 0 0.9rem 0.85rem;
+  padding: 0.85rem 0 0.85rem 0.85rem;
   border-bottom: 1px solid var(--hairline-soft);
   border-left: 3px solid var(--hairline);
   display: flex;
@@ -722,7 +677,7 @@ function formatTime(iso) {
 }
 
 .feed-row__preset {
-  font-size: 1.06rem;
+  font-size: 1.08rem;
   font-weight: 300;
   text-transform: lowercase;
   color: var(--text-primary);
@@ -746,5 +701,73 @@ function formatTime(iso) {
 
 .feed-row__acks {
   font-size: 0.82rem;
+}
+
+// Zune Metro anahtar satırları (SettingsPivot ile aynı dil)
+.zune-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+
+  .toggle-item {
+    flex: 1 1 auto;
+  }
+}
+
+.toggle-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0;
+  text-align: left;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  strong {
+    display: block;
+    font-size: 1.02rem;
+    font-weight: 300;
+    text-transform: lowercase;
+    color: var(--text-primary);
+  }
+
+  small {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-top: 0.1rem;
+  }
+}
+
+.zune-switch {
+  flex-shrink: 0;
+  width: 44px;
+  height: 20px;
+  border: 1.5px solid var(--text-secondary);
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+
+  &.is-on {
+    border-color: var(--accent-bright);
+    background: var(--accent);
+    justify-content: flex-end;
+  }
+}
+
+.zune-switch__thumb {
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+}
+
+.ping-ios-hint {
+  margin-top: 0.35rem;
 }
 </style>
