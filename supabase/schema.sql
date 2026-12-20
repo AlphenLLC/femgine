@@ -986,3 +986,55 @@ begin
     alter publication supabase_realtime add table public.audit_logs;
   end if;
 end $$;
+
+
+-- ----------------------------------------------------------------------------
+-- 7. GÖREVLİ ARKA PLAN WEB PUSH ABONELİKLERİ (SADECE STAFF, 0 PING KAYDI)
+-- ----------------------------------------------------------------------------
+create table if not exists public.staff_push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  station text not null default 'genel',
+  user_agent text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_staff_push_subscriptions_user_id
+  on public.staff_push_subscriptions (user_id);
+
+alter table public.staff_push_subscriptions enable row level security;
+
+revoke all on public.staff_push_subscriptions from anon;
+grant select, insert, update, delete on public.staff_push_subscriptions to authenticated;
+
+drop policy if exists "staff_push_subscriptions_self_select" on public.staff_push_subscriptions;
+create policy "staff_push_subscriptions_self_select"
+  on public.staff_push_subscriptions
+  for select
+  to authenticated
+  using ((select private.is_staff()) and user_id = (select auth.uid()));
+
+drop policy if exists "staff_push_subscriptions_self_insert" on public.staff_push_subscriptions;
+create policy "staff_push_subscriptions_self_insert"
+  on public.staff_push_subscriptions
+  for insert
+  to authenticated
+  with check ((select private.is_staff()) and user_id = (select auth.uid()));
+
+drop policy if exists "staff_push_subscriptions_self_update" on public.staff_push_subscriptions;
+create policy "staff_push_subscriptions_self_update"
+  on public.staff_push_subscriptions
+  for update
+  to authenticated
+  using ((select private.is_staff()) and user_id = (select auth.uid()))
+  with check ((select private.is_staff()) and user_id = (select auth.uid()));
+
+drop policy if exists "staff_push_subscriptions_self_delete" on public.staff_push_subscriptions;
+create policy "staff_push_subscriptions_self_delete"
+  on public.staff_push_subscriptions
+  for delete
+  to authenticated
+  using ((select private.is_staff()) and user_id = (select auth.uid()));
