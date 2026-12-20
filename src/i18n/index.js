@@ -497,29 +497,27 @@ export const MESSAGES = {
     "settings.language": "language / dil",
     "settings.appearance": "appearance & palette",
     "settings.palMedab": "medab blue",
-    "settings.palMedabDesc":
-      "Default black OLED and MedAB blue accent palette.",
+    "settings.palMedabDesc": "default medab blue theme.",
     "settings.palCyan": "glacier",
-    "settings.palCyanDesc": "Lighter cyan accent colors.",
+    "settings.palCyanDesc": "the forbidden path began with ice magic.",
     "settings.palContrast": "high contrast",
     "settings.palContrastDesc":
-      "Stronger borders and text contrast for bright halls.",
+      "stronger borders and text contrast for brighter halls.",
     "settings.parallaxTitle": "parallax header",
     "settings.parallaxDesc":
-      "Shows the large scrolling Zune header text at the top.",
+      "shows the large scrolling Zune header text at the top.",
     "settings.glowTitle": "touch ambient glow",
     "settings.glowDesc":
-      "Moves a subtle blue radial glow toward where you tap.",
+      "moves a subtle blue radial glow toward where you tap.",
     "settings.animTitle": "transition animations",
-    "settings.animDesc":
-      "Enables slide and turnstile transitions. Turn off for instant switching.",
+    "settings.animDesc": "enables slide and turnstile transitions.",
     "settings.queueTitle": "offline queue",
     "settings.queueStatus": "status",
     "settings.queuePending": "pending",
     "settings.syncNow": "sync now",
     "settings.queueEmptyTitle": "no pending actions",
     "settings.queueEmptyDesc":
-      "Votes, questions, and requests made offline are stored here and sent automatically when reconnected.",
+      "votes, questions, and requests made offline are stored here and sent automatically when reconnected.",
     "settings.waitingConn": "waiting for connection",
     "settings.clearQueue": "clear queue",
     "settings.deviceTitle": "device session",
