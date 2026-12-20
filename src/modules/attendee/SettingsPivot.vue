@@ -4,6 +4,7 @@ import { useUiStore } from '@/stores/uiStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useI18n } from '@/i18n'
+import AppleInstallPrompt from '@/components/AppleInstallPrompt.vue'
 
 const ui = useUiStore()
 const queue = useOfflineQueueStore()
@@ -202,6 +203,8 @@ function handleResetBadge() {
         </button>
       </div>
     </div>
+
+    <AppleInstallPrompt mode="inline" />
   </section>
 </template>
 

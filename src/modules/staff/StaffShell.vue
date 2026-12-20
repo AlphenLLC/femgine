@@ -22,8 +22,8 @@ import {
   dispatchStaffBackgroundPush,
   showLocalStaffNotification
 } from '@/services/staffPingService'
-import StatusBar from '@/components/StatusBar.vue'
 import ZuneWatermark from '@/components/ZuneWatermark.vue'
+import AppleInstallPrompt from '@/components/AppleInstallPrompt.vue'
 import StaffLogin from './StaffLogin.vue'
 import StaffProgramManager from './StaffProgramManager.vue'
 import StaffMenuManager from './StaffMenuManager.vue'
@@ -33,15 +33,19 @@ import StaffAttendees from './StaffAttendees.vue'
 import StaffModeration from './StaffModeration.vue'
 import StaffTelemetry from './StaffTelemetry.vue'
 
-// Tarayıcı 2. sırada, telsiz 3. sırada + her sekmeden tek dokunuşla açılan hızlı QR katmanı
-const MODULES = [
-  { key: 'program', labelKey: 'staff.tabProgram', component: StaffProgramManager },
+// Ana ekran yatay pivotu: 1. sırada QR OKUT, hemen yanında TELSİZ
+const PRIMARY_MODULES = [
   { key: 'scanner', labelKey: 'staff.tabScanner', component: StaffScanner },
-  { key: 'ping', labelKey: 'staff.tabPing', component: StaffPingPanel },
-  { key: 'attendees', labelKey: 'staff.tabAttendees', component: StaffAttendees },
-  { key: 'moderation', labelKey: 'staff.tabModeration', component: StaffModeration },
-  { key: 'menus', labelKey: 'staff.tabMenus', component: StaffMenuManager },
-  { key: 'telemetry', labelKey: 'staff.tabTelemetry', component: StaffTelemetry }
+  { key: 'ping', labelKey: 'staff.tabPing', component: StaffPingPanel }
+]
+
+// Diğer tüm yönetim modülleri Zune dikey menüsünden açılır (AttendeeShell ile aynı akış)
+const SECONDARY_MODULES = [
+  { key: 'program', labelKey: 'staff.tabProgram', descKey: 'staff.descProgram', component: StaffProgramManager },
+  { key: 'attendees', labelKey: 'staff.tabAttendees', descKey: 'staff.descAttendees', component: StaffAttendees },
+  { key: 'moderation', labelKey: 'staff.tabModeration', descKey: 'staff.descModeration', component: StaffModeration },
+  { key: 'menus', labelKey: 'staff.tabMenus', descKey: 'staff.descMenus', component: StaffMenuManager },
+  { key: 'telemetry', labelKey: 'staff.tabTelemetry', descKey: 'staff.descTelemetry', component: StaffTelemetry }
 ]
 
 const STATION_KEY = 'medab_staff_station_v1'
@@ -52,9 +56,12 @@ const program = useProgramStore()
 const ui = useUiStore()
 const { t, locale, setLocale } = useI18n()
 
-const activeTab = ref('program')
+const activeTab = ref('scanner')
+const isMenuOpen = ref(false)
 const pivotSlideName = ref('zune-pivot-next')
 const quickScannerOpen = ref(false)
+let swipeStartX = 0
+let swipeStartY = 0
 
 // Görevli telsiz / ping durumu (0 DB sorgusu, izole kanal)
 const onlineStaff = ref([])
@@ -86,39 +93,88 @@ const myDisplayName = computed(
     'Staff'
 )
 
-const activeIndex = computed(() =>
-  Math.max(
-    0,
-    MODULES.findIndex((m) => m.key === activeTab.value)
-  )
+const activeSecondaryModule = computed(
+  () => SECONDARY_MODULES.find((m) => m.key === activeTab.value) || null
 )
 
-function selectStaffTab(key, event) {
-  const prev = activeIndex.value
-  const next = MODULES.findIndex((m) => m.key === key)
-  if (next !== -1 && next !== prev) {
+const activePrimaryIndex = computed(() => {
+  const idx = PRIMARY_MODULES.findIndex((m) => m.key === activeTab.value)
+  return idx >= 0 ? idx : 0
+})
+
+const currentPrimaryModule = computed(() => PRIMARY_MODULES[activePrimaryIndex.value])
+
+const panoramaLabel = computed(() => {
+  if (isMenuOpen.value) return t('panorama.menu')
+  if (activeSecondaryModule.value) return t(activeSecondaryModule.value.labelKey)
+  return 'staff'
+})
+
+// WP8/8.1 Turnstile yalnızca menü ve ikincil ekranlar için
+const screenLayerKey = computed(() => {
+  if (isMenuOpen.value) return 'staff-menu'
+  if (activeSecondaryModule.value) return `staff-sub-${activeSecondaryModule.value.key}`
+  return 'staff-primary'
+})
+
+const accentBarStyle = computed(() => {
+  if (activeSecondaryModule.value) {
+    return { width: '72px', transform: 'translate3d(0, 0, 0)' }
+  }
+  const count = PRIMARY_MODULES.length
+  const slotWidthPct = 100 / count
+  return {
+    width: `${slotWidthPct}%`,
+    transform: `translate3d(${activePrimaryIndex.value * 100}%, 0, 0)`
+  }
+})
+
+function selectStaffView(key, event) {
+  if (event) ui.moveGlowFromEvent(event)
+
+  const prev = PRIMARY_MODULES.findIndex((m) => m.key === activeTab.value)
+  const next = PRIMARY_MODULES.findIndex((m) => m.key === key)
+  if (prev !== -1 && next !== -1 && next !== prev) {
     pivotSlideName.value = next > prev ? 'zune-pivot-next' : 'zune-pivot-prev'
   }
+
+  isMenuOpen.value = false
   activeTab.value = key
+
   if (key === 'scanner') {
     quickScannerOpen.value = false
   }
   if (key === 'ping') {
     unreadPingCount.value = 0
   }
-  if (event) ui.moveGlowFromEvent(event)
 }
 
-const currentModule = computed(() => MODULES[activeIndex.value])
+function returnToPrimary() {
+  isMenuOpen.value = false
+  activeTab.value = 'scanner'
+}
 
-const accentBarStyle = computed(() => {
-  const count = MODULES.length
-  const slotWidthPct = 100 / count
-  return {
-    width: `${slotWidthPct}%`,
-    transform: `translate3d(${activeIndex.value * 100}%, 0, 0)`
+function onTouchStart(e) {
+  if (activeSecondaryModule.value || isMenuOpen.value) return
+  swipeStartX = e.touches?.[0]?.clientX || 0
+  swipeStartY = e.touches?.[0]?.clientY || 0
+}
+
+function onTouchEnd(e) {
+  if (activeSecondaryModule.value || isMenuOpen.value) return
+  const endX = e.changedTouches?.[0]?.clientX || 0
+  const endY = e.changedTouches?.[0]?.clientY || 0
+  const dx = endX - swipeStartX
+  const dy = endY - swipeStartY
+
+  if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+    if (dx < 0 && activePrimaryIndex.value < PRIMARY_MODULES.length - 1) {
+      selectStaffView(PRIMARY_MODULES[activePrimaryIndex.value + 1].key)
+    } else if (dx > 0 && activePrimaryIndex.value > 0) {
+      selectStaffView(PRIMARY_MODULES[activePrimaryIndex.value - 1].key)
+    }
   }
-})
+}
 
 function stationLabel(code) {
   const key = `ping.station.${code}`
@@ -153,7 +209,10 @@ function showIncomingBanner(packet) {
 function prependPing(packet) {
   if (!packet?.id) return false
   if (pings.value.some((p) => p.id === packet.id)) return false
-  const next = [{ ...packet, acks: Array.isArray(packet.acks) ? packet.acks : [] }, ...pings.value].slice(0, 30)
+  const next = [
+    { ...packet, acks: Array.isArray(packet.acks) ? packet.acks : [] },
+    ...pings.value
+  ].slice(0, 30)
   pings.value = next
   savePingHistory(next)
   return true
@@ -243,14 +302,13 @@ function handleIncomingPing(packet) {
   const isForMe = packet.targetId === 'all' || packet.targetId === myUserId.value
   if (!isForMe) return
 
-  if (activeTab.value !== 'ping') {
+  if (activeTab.value !== 'ping' || isMenuOpen.value) {
     unreadPingCount.value += 1
   }
   showIncomingBanner(packet)
   if (soundEnabled.value) {
     playZunePingTone(packet.urgency === 'urgent')
   }
-  // Sekme arka plandaysa OS bildirimi düşür (Web Push ile aynı tag sayesinde çift bildirim olmaz)
   showLocalStaffNotification(packet, formatPingNotification(packet))
 }
 
@@ -272,7 +330,6 @@ async function handleSendPing({ targetId, targetName, preset, urgency, note }) {
     prependPing(packet)
     ui.showToast(t('ping.toastSent'), 'info')
 
-    // Akıllı arka plan Web Push (yalnızca çevrimdışı / ekranı kapalı görevlilere gider)
     const notif = formatPingNotification(packet)
     dispatchStaffBackgroundPush({
       packet,
@@ -367,6 +424,7 @@ watch(
 
 async function handleSignOut() {
   quickScannerOpen.value = false
+  isMenuOpen.value = false
   dismissBanner()
   disconnectStaffComms()
   try {
@@ -388,10 +446,14 @@ function handleKeyShortcut(e) {
       dismissBanner()
       return
     }
+    if (isMenuOpen.value) {
+      isMenuOpen.value = false
+      return
+    }
   }
   const tag = e.target?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-  if ((e.key === 'q' || e.key === 'Q') && activeTab.value !== 'scanner') {
+  if ((e.key === 'q' || e.key === 'Q') && (activeTab.value !== 'scanner' || isMenuOpen.value)) {
     quickScannerOpen.value = !quickScannerOpen.value
   }
 }
@@ -403,7 +465,7 @@ function handleVisibilityChange() {
 
 function handleSwMessage(event) {
   if (event.data?.type === 'STAFF_PING_NOTIFICATION_CLICK') {
-    selectStaffTab('ping')
+    selectStaffView('ping')
   }
 }
 
@@ -434,12 +496,6 @@ onUnmounted(() => {
 
 <template>
   <div class="staff-shell" @click="ui.moveGlowFromEvent">
-    <StatusBar
-      :show-lock-action="false"
-      :show-live-drawer="false"
-      title-override="staff"
-    />
-
     <!-- Katı izolasyon: role !== 'staff' veya şifre sıfırlama modundaysa yalnızca Auth ekranı render edilir -->
     <StaffLogin v-if="!session.isStaff || session.isPasswordRecovery" />
 
@@ -489,85 +545,204 @@ onUnmounted(() => {
       </transition>
 
       <div class="staff-frame">
-        <div class="panorama-band">
+        <!-- Dışa taşan Zune HD üst panorama başlığı (üst durum çubuğu olmadan, ferah görünüm) -->
+        <div
+          class="panorama-band"
+          :class="{ 'panorama-band--subpage': Boolean(activeSecondaryModule && !isMenuOpen) }"
+        >
+          <!-- Zune HD sol-üst köşeden hafifçe taşan geri dairesi -->
+          <button
+            v-if="activeSecondaryModule && !isMenuOpen"
+            type="button"
+            class="zune-corner-back"
+            :title="t('common.back')"
+            :aria-label="t('common.back')"
+            @click.stop="returnToPrimary"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M19.5 12H5.5M5.5 12L11.5 6M5.5 12L11.5 18"
+                stroke="currentColor"
+                stroke-width="2.6"
+                stroke-linecap="square"
+                stroke-linejoin="miter"
+              />
+            </svg>
+          </button>
+
           <ZuneWatermark
-            label="staff"
-            :offset-index="activeIndex"
-            :total-steps="MODULES.length"
+            :label="panoramaLabel"
+            :offset-index="isMenuOpen || activeSecondaryModule ? 0 : activePrimaryIndex"
+            :total-steps="isMenuOpen || activeSecondaryModule ? 1 : PRIMARY_MODULES.length"
           />
-          <div class="staff-operator-bar">
-            <span class="staff-operator-name">
-              {{ session.staffProfile?.full_name || session.staffUser?.email }}
-            </span>
-            <button
-              type="button"
-              class="zune-action zune-action--muted"
-              @click="setLocale(locale === 'tr' ? 'en' : 'tr')"
-            >
-              {{ locale === 'tr' ? 'en' : 'tr' }}
-            </button>
-            <button type="button" class="zune-action zune-action--muted" @click="handleSignOut">
-              {{ t('common.signOut') }}
-            </button>
-          </div>
+
+          <button
+            type="button"
+            class="menu-trigger"
+            :aria-expanded="isMenuOpen"
+            @click.stop="isMenuOpen = !isMenuOpen"
+          >
+            {{ isMenuOpen ? t('common.close') : t('common.menu') }}
+          </button>
         </div>
 
-        <header class="staff-header">
-          <nav class="staff-nav" aria-label="Staff modules">
-            <button
-              v-for="mod in MODULES"
-              :key="mod.key"
-              type="button"
-              class="staff-nav__item"
-              :class="{ 'is-active': mod.key === activeTab }"
-              @click.stop="selectStaffTab(mod.key, $event)"
+        <!-- Windows Phone 8 / 8.1 Turnstile 3D geçişi: menü ve ikincil yönetim ekranları -->
+        <div class="wp8-turnstile-stage">
+          <transition :name="ui.enableAnimations ? 'wp8-turnstile' : ''" mode="out-in">
+            <!-- 1) Ayrı Zune HD Görevli Menüsü -->
+            <nav
+              v-if="isMenuOpen"
+              :key="screenLayerKey"
+              class="zune-vertical-menu"
+              aria-label="Staff menu"
             >
-              {{ t(mod.labelKey) }}
-              <span
-                v-if="mod.key === 'ping' && unreadPingCount > 0 && activeTab !== 'ping'"
-                class="nav-ping-count"
+              <div class="zune-menu-group">
+                <button
+                  v-for="item in PRIMARY_MODULES"
+                  :key="item.key"
+                  type="button"
+                  class="zune-menu-link zune-pivot-title"
+                  :class="{ 'is-active': activeTab === item.key }"
+                  @click.stop="selectStaffView(item.key, $event)"
+                >
+                  {{ t(item.labelKey) }}
+                  <span
+                    v-if="item.key === 'ping' && unreadPingCount > 0"
+                    class="menu-ping-count"
+                  >
+                    <span class="zune-live-sq" />{{ unreadPingCount }}
+                  </span>
+                </button>
+              </div>
+
+              <div class="zune-rule" />
+
+              <div class="zune-menu-group">
+                <button
+                  v-for="sec in SECONDARY_MODULES"
+                  :key="sec.key"
+                  type="button"
+                  class="zune-menu-sublink"
+                  :class="{ 'is-active': activeTab === sec.key }"
+                  @click.stop="selectStaffView(sec.key, $event)"
+                >
+                  <strong class="zune-pivot-title">{{ t(sec.labelKey) }}</strong>
+                  <span>{{ t(sec.descKey) }}</span>
+                </button>
+              </div>
+
+              <div class="zune-rule" />
+
+              <div class="staff-menu-footer">
+                <div class="staff-menu-identity">
+                  <span class="zune-label">{{ t('staff.menuAccount') }}</span>
+                  <strong>{{ session.staffProfile?.full_name || session.staffUser?.email }}</strong>
+                </div>
+                <div class="staff-menu-actions">
+                  <button
+                    type="button"
+                    class="zune-action"
+                    @click.stop="setLocale(locale === 'tr' ? 'en' : 'tr')"
+                  >
+                    {{ locale === 'tr' ? 'english' : 'türkçe' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="zune-action zune-action--muted"
+                    @click.stop="handleSignOut"
+                  >
+                    {{ t('common.signOut') }}
+                  </button>
+                </div>
+              </div>
+            </nav>
+
+            <!-- 2) Ayrı İkincil Yönetim Ekranı (program / katılımcılar / moderasyon / menüler / telemetri) -->
+            <div v-else-if="activeSecondaryModule" :key="screenLayerKey" class="subpage-wrap">
+              <header class="subpage-header">
+                <div class="subpage-header__row">
+                  <h1 class="subpage-header__title">{{ t(activeSecondaryModule.labelKey) }}</h1>
+                </div>
+
+                <div class="zune-accent-track" aria-hidden="true">
+                  <div class="zune-accent-bar" :style="accentBarStyle" />
+                </div>
+              </header>
+
+              <main class="staff-stage">
+                <component :is="activeSecondaryModule.component" />
+              </main>
+            </div>
+
+            <!-- 3) Ana Ekran Yatay Pivotu: QR OKUT & TELSİZ -->
+            <div v-else :key="screenLayerKey" class="primary-wrap">
+              <header class="staff-header">
+                <nav class="staff-nav" aria-label="Staff primary tools">
+                  <button
+                    v-for="mod in PRIMARY_MODULES"
+                    :key="mod.key"
+                    type="button"
+                    class="staff-nav__item"
+                    :class="{ 'is-active': mod.key === currentPrimaryModule.key }"
+                    @click.stop="selectStaffView(mod.key, $event)"
+                  >
+                    {{ t(mod.labelKey) }}
+                    <span
+                      v-if="mod.key === 'ping' && unreadPingCount > 0 && activeTab !== 'ping'"
+                      class="nav-ping-count"
+                    >
+                      <span class="zune-live-sq" />{{ unreadPingCount }}
+                    </span>
+                  </button>
+                </nav>
+
+                <div class="zune-accent-track" aria-hidden="true">
+                  <div class="zune-accent-bar" :style="accentBarStyle" />
+                </div>
+              </header>
+
+              <main
+                class="staff-stage staff-stage--clip"
+                @touchstart.passive="onTouchStart"
+                @touchend.passive="onTouchEnd"
               >
-                <span class="zune-live-sq" />{{ unreadPingCount }}
-              </span>
-            </button>
-          </nav>
-
-          <div class="zune-accent-track" aria-hidden="true">
-            <div class="zune-accent-bar" :style="accentBarStyle" />
-          </div>
-        </header>
-
-        <main class="staff-stage">
-          <transition :name="ui.enableAnimations ? pivotSlideName : ''" mode="out-in">
-            <StaffPingPanel
-              v-if="activeTab === 'ping'"
-              key="ping"
-              :online-staff="onlineStaff"
-              :pings="pings"
-              :my-user-id="myUserId"
-              :my-station="myStation"
-              :sound-enabled="soundEnabled"
-              :sending="sendingPing"
-              :push-supported="pushSupported"
-              :push-permission="pushPermission"
-              :push-subscribed="pushSubscribed"
-              :push-busy="pushBusy"
-              @change-station="handleChangeStation"
-              @toggle-sound="handleToggleSound"
-              @test-sound="handleTestSound"
-              @toggle-push="handleTogglePush"
-              @send-ping="handleSendPing"
-              @ack-ping="handleAckPing"
-              @clear-history="handleClearPingHistory"
-            />
-            <component v-else :is="currentModule.component" :key="currentModule.key" />
+                <transition :name="ui.enableAnimations ? pivotSlideName : ''" mode="out-in">
+                  <StaffPingPanel
+                    v-if="currentPrimaryModule.key === 'ping'"
+                    key="ping"
+                    :online-staff="onlineStaff"
+                    :pings="pings"
+                    :my-user-id="myUserId"
+                    :my-station="myStation"
+                    :sound-enabled="soundEnabled"
+                    :sending="sendingPing"
+                    :push-supported="pushSupported"
+                    :push-permission="pushPermission"
+                    :push-subscribed="pushSubscribed"
+                    :push-busy="pushBusy"
+                    @change-station="handleChangeStation"
+                    @toggle-sound="handleToggleSound"
+                    @test-sound="handleTestSound"
+                    @toggle-push="handleTogglePush"
+                    @send-ping="handleSendPing"
+                    @ack-ping="handleAckPing"
+                    @clear-history="handleClearPingHistory"
+                  />
+                  <component
+                    v-else
+                    :is="currentPrimaryModule.component"
+                    :key="currentPrimaryModule.key"
+                  />
+                </transition>
+              </main>
+            </div>
           </transition>
-        </main>
+        </div>
       </div>
 
-      <!-- Her görevli sekmesinden tek dokunuşla açılabilen Zune Hızlı QR Tarayıcı butonu -->
+      <!-- İkincil ekranlardan veya telsizden tek dokunuşla açılabilen Zune Hızlı QR Tarayıcı butonu -->
       <button
-        v-if="activeTab !== 'scanner' && !quickScannerOpen"
+        v-if="!isMenuOpen && activeTab !== 'scanner' && !quickScannerOpen"
         type="button"
         class="quick-qr-fab"
         title="Hızlı QR Tarayıcı (Kısayol: Q)"
@@ -580,7 +755,7 @@ onUnmounted(() => {
         </svg>
       </button>
 
-      <!-- Hızlı QR Tarayıcı Katmanı (mevcut sekmedeki işi bozmadan açılır) -->
+      <!-- Hızlı QR Tarayıcı Katmanı -->
       <transition :name="ui.enableAnimations ? 'quick-qr-sheet' : ''">
         <div
           v-if="quickScannerOpen"
@@ -610,6 +785,8 @@ onUnmounted(() => {
           </div>
         </div>
       </transition>
+
+      <AppleInstallPrompt mode="banner" staff-hint />
     </template>
   </div>
 </template>
@@ -617,7 +794,7 @@ onUnmounted(() => {
 <style scoped lang="scss">
 .staff-shell {
   min-height: 100dvh;
-  padding-top: calc(var(--status-bar-height) + 4px);
+  padding-top: env(safe-area-inset-top, 0px);
   position: relative;
   z-index: 1;
 }
@@ -625,7 +802,7 @@ onUnmounted(() => {
 // Zune HD tam genişlik gelen ekip çağrısı şeridi
 .staff-ping-banner {
   position: fixed;
-  top: var(--status-bar-height);
+  top: env(safe-area-inset-top, 0px);
   left: 0;
   right: 0;
   z-index: 65;
@@ -730,32 +907,113 @@ onUnmounted(() => {
   width: 100%;
   min-height: 2.25rem;
   overflow: hidden;
-  padding-top: 0.25rem;
+  padding-top: 0.35rem;
+
+  &--subpage {
+    min-height: 3.25rem;
+    padding-top: 2.85rem;
+  }
 }
 
-.staff-operator-bar {
+// Orantılı Zune HD sol-üst köşeden hafif taşan geri butonu
+.zune-corner-back {
   position: absolute;
-  top: 0.45rem;
-  right: 1.15rem;
-  z-index: 4;
+  top: -9px;
+  left: -9px;
+  z-index: 5;
+  width: 50px;
+  height: 50px;
+  border-radius: 9999px;
+  border: 2.4px solid #ffffff;
+  background: rgba(0, 0, 0, 0.52);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
-  gap: 0.9rem;
+  justify-content: center;
+  padding-top: 5px;
+  padding-left: 5px;
+  transition: transform 0.16s var(--ease-zune), border-color 0.16s ease, color 0.16s ease;
+
+  &:hover {
+    border-color: var(--accent-bright);
+    color: var(--accent-bright);
+    transform: translate(2px, 2px);
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
 }
 
-.staff-operator-name {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
+.menu-trigger {
+  position: absolute;
+  top: 0.55rem;
+  right: 1.15rem;
+  z-index: 4;
+  font-size: 0.88rem;
+  font-weight: 400;
+  text-transform: lowercase;
+  color: var(--text-body);
+  padding: 0.2rem 0;
+  transition: color 0.14s ease;
+
+  &:hover {
+    color: var(--accent-bright);
+  }
 }
 
-.staff-header {
-  margin-bottom: 1.5rem;
+// WP8 / 8.1 3D Turnstile sahnesi
+.wp8-turnstile-stage {
+  perspective: 1100px;
+  perspective-origin: 0% 35%;
+}
+
+.wp8-turnstile-enter-active {
+  transform-origin: left center;
+  transition: transform 0.34s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.26s ease;
+  backface-visibility: hidden;
+}
+
+.wp8-turnstile-leave-active {
+  transform-origin: left center;
+  transition: transform 0.2s cubic-bezier(0.7, 0, 0.9, 0.4), opacity 0.18s ease;
+  backface-visibility: hidden;
+}
+
+.wp8-turnstile-enter-from {
+  opacity: 0;
+  transform: rotateY(-52deg) translate3d(-14px, 0, 0);
+}
+
+.wp8-turnstile-leave-to {
+  opacity: 0;
+  transform: rotateY(46deg) translate3d(10px, 0, 0);
+}
+
+.staff-header,
+.subpage-header {
+  margin-bottom: 1.45rem;
+}
+
+.subpage-header__row {
+  display: flex;
+  align-items: center;
+  padding: 0.15rem 1.15rem 0.6rem;
+}
+
+.subpage-header__title {
+  margin: 0;
+  font-size: clamp(1.38rem, 5.2vw, 1.75rem);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
 }
 
 .staff-nav {
   display: flex;
   align-items: baseline;
-  gap: 1.45rem;
+  gap: 1.5rem;
   overflow-x: auto;
   scrollbar-width: none;
   padding: 0.15rem 2.5rem 0.6rem 1.15rem;
@@ -771,7 +1029,7 @@ onUnmounted(() => {
   align-items: baseline;
   gap: 0.4rem;
   font-family: 'Segoe UI', 'Selawik', 'Open Sans', sans-serif;
-  font-size: clamp(1.32rem, 3.6vw, 1.65rem);
+  font-size: clamp(1.38rem, 5.2vw, 1.75rem);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: -0.015em;
@@ -788,11 +1046,12 @@ onUnmounted(() => {
   }
 }
 
-.nav-ping-count {
+.nav-ping-count,
+.menu-ping-count {
   display: inline-flex;
   align-items: center;
   gap: 0.24rem;
-  font-size: 0.82rem;
+  font-size: 0.86rem;
   font-weight: 400;
   color: var(--accent-bright);
   vertical-align: middle;
@@ -813,9 +1072,97 @@ onUnmounted(() => {
   will-change: transform;
 }
 
+.zune-vertical-menu {
+  padding: 0.75rem 1.15rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.zune-menu-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.zune-menu-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  font-size: clamp(2.1rem, 8.8vw, 3rem);
+  color: var(--text-body);
+  padding: 0.1rem 0;
+  transition: color 0.14s ease, transform 0.18s var(--ease-zune);
+
+  &:hover {
+    color: var(--text-primary);
+    transform: translateX(4px);
+  }
+
+  &.is-active {
+    color: var(--accent-bright);
+  }
+}
+
+.zune-menu-sublink {
+  text-align: left;
+  padding: 0.4rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+
+  strong {
+    font-size: 1.55rem;
+    color: var(--text-body);
+    transition: color 0.14s ease;
+  }
+
+  span {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+  }
+
+  &:hover strong,
+  &.is-active strong {
+    color: var(--accent-bright);
+  }
+}
+
+.staff-menu-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-top: 0.25rem;
+}
+
+.staff-menu-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+
+  strong {
+    font-size: 0.96rem;
+    font-weight: 400;
+    color: var(--text-primary);
+  }
+}
+
+.staff-menu-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.15rem;
+}
+
 .staff-stage {
   padding: 0 1.15rem;
-  overflow-x: hidden;
+  min-height: 58dvh;
+
+  &--clip {
+    overflow-x: hidden;
+  }
 }
 
 // Zune HD dairesel hızlı QR erişim düğmesi
@@ -850,7 +1197,7 @@ onUnmounted(() => {
 // Hızlı QR Tarayıcı katmanı
 .quick-qr-overlay {
   position: fixed;
-  inset: var(--status-bar-height) 0 0 0;
+  inset: 0;
   z-index: 70;
   background: rgba(0, 0, 0, 0.84);
   display: flex;
@@ -860,7 +1207,7 @@ onUnmounted(() => {
 
 .quick-qr-sheet {
   width: min(100%, 720px);
-  max-height: calc(100dvh - var(--status-bar-height) - 1rem);
+  max-height: calc(100dvh - 1.5rem);
   overflow-y: auto;
   background: #000000;
   border-top: 2px solid var(--accent-bright);

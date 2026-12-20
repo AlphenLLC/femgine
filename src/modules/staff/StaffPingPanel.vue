@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { useI18n } from '@/i18n'
 import { useUiStore } from '@/stores/uiStore'
+import AppleInstallPrompt from '@/components/AppleInstallPrompt.vue'
 
 const props = defineProps({
   onlineStaff: {
@@ -238,6 +239,8 @@ function formatTime(iso) {
         }}
       </button>
     </div>
+
+    <AppleInstallPrompt mode="inline" staff-hint class="ping-ios-hint" />
 
     <div class="zune-rule" />
 
@@ -485,6 +488,10 @@ function formatTime(iso) {
 .ping-push-bar__hint {
   font-size: 0.8rem;
   color: var(--text-secondary);
+}
+
+.ping-ios-hint {
+  margin-top: 0.85rem;
 }
 
 .ping-target-summary {

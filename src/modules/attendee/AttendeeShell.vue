@@ -10,6 +10,7 @@ import StatusBar from '@/components/StatusBar.vue'
 import ZuneWatermark from '@/components/ZuneWatermark.vue'
 import MediaDrawer from '@/components/MediaDrawer.vue'
 import LockScreen from '@/components/LockScreen.vue'
+import AppleInstallPrompt from '@/components/AppleInstallPrompt.vue'
 import BadgePivot from './BadgePivot.vue'
 import MealPivot from './MealPivot.vue'
 import ProgramPivot from './ProgramPivot.vue'
@@ -336,6 +337,8 @@ onMounted(async () => {
         </transition>
       </div>
     </div>
+
+    <AppleInstallPrompt mode="banner" />
   </div>
 </template>
 

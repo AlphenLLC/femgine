@@ -225,12 +225,18 @@ export const MESSAGES = {
 
     // Görevli Konsolu (/staff)
     "staff.tabProgram": "program",
-    "staff.tabScanner": "tarayıcı",
+    "staff.tabScanner": "qr okut",
     "staff.tabPing": "telsiz",
     "staff.tabAttendees": "katılımcılar",
     "staff.tabModeration": "moderasyon",
     "staff.tabMenus": "menüler",
     "staff.tabTelemetry": "telemetri",
+    "staff.descProgram": "oturum akışı ve canlı oturum yönetimi",
+    "staff.descAttendees": "kayıt arama, manuel giriş ve yemek onayı",
+    "staff.descModeration": "soru-cevap, anket, destek ve nabız kontrolü",
+    "staff.descMenus": "katılımcı sekmelerini etkinleştir veya gizle",
+    "staff.descTelemetry": "anlık giriş, yemek sayıları ve işlem kayıtları",
+    "staff.menuAccount": "görevli oturumu",
     "staff.loginTitle": "OTURUM AÇ",
     "staff.loginDesc": "companion yönetim panelinde oturum aç.",
     "staff.email": "e-posta",
@@ -350,6 +356,14 @@ export const MESSAGES = {
     "ping.toastAcked": "{name}: geliyorum",
     "ping.toastSendErr": "ping gönderilemedi",
     "ping.quotaHint": "sıfır db sorgusu · izole görevli kanalı",
+
+    // Apple / iOS Ana Ekrana Ekle
+    "a2hs.title": "ana ekrana ekle (iphone / ipad)",
+    "a2hs.desc": "Uygulamayı tam ekran açmak ve çevrimdışı hızlı erişmek için ana ekranınıza ekleyin.",
+    "a2hs.staffDesc": "iPhone/iPad'de kilit ekranına bildirim düşmesi için uygulamayı ana ekranınıza eklemeniz gerekir.",
+    "a2hs.openInSafari": "Ana ekrana eklemek için bu sayfayı Safari tarayıcısı ile açın.",
+    "a2hs.step1": "Safari alt çubuğundaki Paylaş simgesine dokunun.",
+    "a2hs.step2": "Listeden \"Ana Ekrana Ekle\" seçeneğine dokunup Ekle deyin.",
 
     // Genel toastlar
     "toast.synced": "{n} bekleyen işlem gönderildi.",
@@ -587,12 +601,18 @@ export const MESSAGES = {
 
     // Staff Console (/staff)
     "staff.tabProgram": "schedule",
-    "staff.tabScanner": "scanner",
+    "staff.tabScanner": "scan qr",
     "staff.tabPing": "ping",
     "staff.tabAttendees": "attendees",
     "staff.tabModeration": "moderation",
     "staff.tabMenus": "menus",
     "staff.tabTelemetry": "telemetry",
+    "staff.descProgram": "manage schedule slots and switch live session",
+    "staff.descAttendees": "search attendees and approve check-in or meal",
+    "staff.descModeration": "q&a, polls, support tickets, and pulse settings",
+    "staff.descMenus": "enable or hide attendee navigation tabs",
+    "staff.descTelemetry": "live check-in counts, meal stats, and audit logs",
+    "staff.menuAccount": "staff session",
     "staff.loginTitle": "SIGN IN",
     "staff.loginDesc":
       "Staff console access is restricted to authorized MedAB staff accounts.",
@@ -714,6 +734,14 @@ export const MESSAGES = {
     "ping.toastAcked": "{name}: on my way",
     "ping.toastSendErr": "could not send ping",
     "ping.quotaHint": "zero db queries · isolated staff channel",
+
+    // Apple / iOS Add to Home Screen
+    "a2hs.title": "add to home screen (iphone / ipad)",
+    "a2hs.desc": "Add this app to your Home Screen for full-screen access and faster offline launch.",
+    "a2hs.staffDesc": "Add this app to your Home Screen on iPhone/iPad to receive background push notifications.",
+    "a2hs.openInSafari": "Open this page in Safari to add it to your Home Screen.",
+    "a2hs.step1": "Tap the Share icon in the Safari toolbar.",
+    "a2hs.step2": "Choose \"Add to Home Screen\" and tap Add.",
 
     // Common toasts
     "toast.synced": "{n} pending actions synced.",
