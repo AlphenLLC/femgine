@@ -1,5 +1,6 @@
 @use './tokens';
 @use './typography' as typo;
+@use './motion';
 
 *,
 *::before,
@@ -87,7 +88,7 @@ button {
   font-size: 0.9rem;
   font-weight: 400;
   text-transform: lowercase;
-  transition: background-color 0.14s var(--ease-zune), border-color 0.14s var(--ease-zune), color 0.14s ease;
+  transition: background-color 0.14s var(--ease-metro-in), border-color 0.14s var(--ease-metro-in), color 0.14s ease, transform 0.1s var(--ease-metro-in);
 
   &:hover:not(:disabled) {
     border-color: var(--text-primary);
@@ -96,6 +97,7 @@ button {
 
   &:active:not(:disabled) {
     background: var(--surface-2);
+    transform: scale(0.975);
   }
 
   &:disabled {
@@ -146,10 +148,14 @@ button {
   font-size: 0.9rem;
   font-weight: 400;
   text-transform: lowercase;
-  transition: color 0.14s ease;
+  transition: color 0.14s var(--ease-metro-in), transform 0.1s var(--ease-metro-in);
 
   &:hover:not(:disabled) {
     color: var(--text-primary);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
   }
 
   &:disabled {

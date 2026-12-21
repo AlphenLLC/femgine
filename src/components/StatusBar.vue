@@ -49,19 +49,44 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <header class="zune-status">
-    <div class="zune-status__inner">
-      <div class="zune-status__left">
-        <span v-if="titleOverride" class="zune-status__label">{{ titleOverride }}</span>
+  <header class="metro-tray">
+    <div class="metro-tray__inner">
+      <div class="metro-tray__left">
+        <!-- Çevrimiçi: Windows Phone keskin 4 çubuklu sinyal · Çevrimdışı: bağlantı yok ikonu -->
+        <span
+          v-if="queue.isOnline"
+          class="metro-signal"
+          :title="t('common.online')"
+          aria-hidden="true"
+        >
+          <i /><i /><i /><i />
+        </span>
 
-        <span v-if="!queue.isOnline" class="zune-status__label zune-status__label--warn">
+        <span
+          v-else
+          class="metro-no-signal"
+          :title="t('common.offline')"
+          :aria-label="t('common.offline')"
+        >
+          <svg width="14" height="12" viewBox="0 0 16 13" fill="none" aria-hidden="true">
+            <rect x="0.5" y="9" width="2" height="3.5" fill="currentColor" opacity="0.35" />
+            <rect x="4" y="6.5" width="2" height="6" fill="currentColor" opacity="0.35" />
+            <rect x="7.5" y="4" width="2" height="8.5" fill="currentColor" opacity="0.35" />
+            <rect x="11" y="1.5" width="2" height="11" fill="currentColor" opacity="0.35" />
+            <path d="M1.5 11.5L14.5 1.5" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="square" />
+          </svg>
+        </span>
+
+        <span v-if="titleOverride" class="metro-tray__label">{{ titleOverride }}</span>
+
+        <span v-if="!queue.isOnline" class="metro-tray__label metro-tray__label--warn">
           {{ t('common.offline') }}
         </span>
 
         <button
           v-if="queue.pendingCount > 0"
           type="button"
-          class="zune-status__queue zune-num"
+          class="metro-tray__queue zune-num"
           @click="emit('open-queue')"
         >
           {{ t('common.queueCount', { n: queue.pendingCount }) }}
@@ -70,60 +95,61 @@ onUnmounted(() => {
         <button
           v-if="showLiveDrawer && program.liveSlot"
           type="button"
-          class="zune-status__ticker"
+          class="metro-tray__ticker"
           :aria-expanded="ui.isMediaDrawerOpen"
           :title="t('status.liveDrawer')"
           @click="ui.toggleMediaDrawer()"
         >
           <span class="zune-live-sq" />
-          <span class="zune-status__live-text">{{ program.liveSlot.title }}</span>
+          <span class="metro-tray__live-text">{{ program.liveSlot.title }}</span>
         </button>
       </div>
 
-      <div class="zune-status__right">
+      <div class="metro-tray__right">
         <button
           v-if="showLockAction"
           type="button"
-          class="zune-status__lock"
+          class="metro-tray__icon-btn"
           :title="t('status.lock')"
           :aria-label="t('status.lock')"
           @click="ui.openLockScreen()"
         >
           <svg width="11" height="12" viewBox="0 0 12 13" fill="none" aria-hidden="true">
-            <path d="M3 5.5V4a3 3 0 0 1 6 0v1.5" stroke="currentColor" stroke-width="1.3" />
-            <rect x="1.5" y="5.5" width="9" height="6.5" stroke="currentColor" stroke-width="1.3" />
+            <path d="M3 5.5V4a3 3 0 0 1 6 0v1.5" stroke="currentColor" stroke-width="1.4" />
+            <rect x="1.5" y="5.5" width="9" height="6.5" stroke="currentColor" stroke-width="1.4" />
           </svg>
         </button>
 
         <button
           v-if="showLiveDrawer"
           type="button"
-          class="zune-status__clock zune-num"
-          title="Canlı akışı aç"
+          class="metro-tray__clock zune-num"
+          :title="t('status.liveDrawer')"
           @click="ui.toggleMediaDrawer()"
         >
           {{ timeText }}
         </button>
-        <time v-else class="zune-status__clock zune-num">{{ timeText }}</time>
+        <time v-else class="metro-tray__clock zune-num">{{ timeText }}</time>
       </div>
     </div>
   </header>
 </template>
 
 <style scoped lang="scss">
-.zune-status {
+.metro-tray {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  height: var(--status-bar-height);
+  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(var(--status-bar-height) + env(safe-area-inset-top, 0px));
   z-index: 40;
   background: #000000;
 }
 
-.zune-status__inner {
-  height: 100%;
-  max-width: var(--staff-max-width);
+.metro-tray__inner {
+  height: var(--status-bar-height);
+  max-width: var(--content-max-width);
   margin: 0 auto;
   padding: 0 1.15rem;
   display: flex;
@@ -132,25 +158,54 @@ onUnmounted(() => {
   gap: 0.75rem;
 }
 
-.zune-status__left {
+.metro-tray__left {
   min-width: 0;
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.55rem;
   overflow: hidden;
 }
 
-.zune-status__right {
+.metro-tray__right {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.65rem;
 }
 
-.zune-status__label {
+// Windows Phone 7.5 / 8 keskin dikey sinyal çubukları
+.metro-signal {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 10px;
   flex-shrink: 0;
-  font-size: 0.75rem;
+
+  i {
+    display: block;
+    width: 2px;
+    background: var(--text-primary);
+    opacity: 0.85;
+
+    &:nth-child(1) { height: 3px; }
+    &:nth-child(2) { height: 5px; }
+    &:nth-child(3) { height: 7.5px; }
+    &:nth-child(4) { height: 10px; }
+  }
+}
+
+.metro-no-signal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.metro-tray__label {
+  flex-shrink: 0;
+  font-size: 0.74rem;
   font-weight: 400;
   text-transform: lowercase;
   color: var(--text-secondary);
@@ -160,9 +215,10 @@ onUnmounted(() => {
   }
 }
 
-.zune-status__queue {
+.metro-tray__queue {
   flex-shrink: 0;
   font-size: 0.74rem;
+  font-weight: 600;
   color: var(--accent-bright);
   text-transform: lowercase;
 
@@ -171,42 +227,48 @@ onUnmounted(() => {
   }
 }
 
-.zune-status__ticker {
+.metro-tray__ticker {
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.42rem;
   overflow: hidden;
   color: var(--text-secondary);
+  transition: color 0.14s var(--ease-metro-in);
 
   &:hover {
     color: var(--text-primary);
   }
 }
 
-.zune-status__live-text {
-  font-size: 0.75rem;
+.metro-tray__live-text {
+  font-size: 0.76rem;
   font-weight: 400;
+  color: var(--text-body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.zune-status__lock {
+.metro-tray__icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-secondary);
+  color: var(--text-body);
+  opacity: 0.78;
   padding: 0.2rem;
+  transition: opacity 0.14s var(--ease-metro-in), color 0.14s var(--ease-metro-in);
 
   &:hover {
-    color: var(--text-primary);
+    opacity: 1;
+    color: var(--accent-bright);
   }
 }
 
-.zune-status__clock {
-  font-size: 0.8rem;
-  font-weight: 400;
+.metro-tray__clock {
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.015em;
   color: var(--text-primary);
 }
 </style>

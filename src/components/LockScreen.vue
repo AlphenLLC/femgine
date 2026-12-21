@@ -177,8 +177,8 @@ onUnmounted(() => {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(640px circle at 78% 18%, rgba(29, 111, 232, 0.34), transparent 62%),
-    radial-gradient(520px circle at 18% 42%, rgba(56, 189, 248, 0.14), transparent 58%),
+    radial-gradient(640px circle at 78% 18%, var(--accent-glow), transparent 62%),
+    radial-gradient(520px circle at 18% 42%, var(--accent-glow-bright), transparent 58%),
     linear-gradient(180deg, #040d1e 0%, #000000 72%);
   pointer-events: none;
 }

@@ -1,38 +1,40 @@
 // ============================================================================
-// MedAB Companion — Zune HD Tasarım Sistemi (MedAB Mavisi)
+// MedAB Companion — Zune HD / Metro UI Tasarım Sistemi
 // Saf OLED siyah, keskin 0px geometri, kart/balon yığını olmayan tipografik düzen
+// Varsayılan Palet: Metro Kırmızı (crimson) · Alternatifler: MedAB Mavisi, Glacier, Yüksek Kontrast
 // ============================================================================
 
 :root {
   // Arka Plan (OLED)
   --bg: #000000;
 
-  // Yüzeyler (yalnızca aktif/seçili alan ve ince vurgular için)
-  --surface-1: #091d3d;
-  --surface-2: #0c2d5c;
+  // Yüzeyler (Varsayılan: Metro Kırmızı)
+  --surface-1: #28090e;
+  --surface-2: #420e17;
 
   // Çizgiler (Hairline)
-  --hairline: #18273d;
-  --hairline-soft: #101b2c;
+  --hairline: #3d1820;
+  --hairline-soft: #240d12;
 
   // Metin Hiyerarşisi
   --text-primary: #ffffff;
-  --text-body: #b8c6dc;
-  --text-secondary: #6c7f9d;
-  --text-dim: rgba(184, 198, 220, 0.3);
+  --text-body: #e6c8cd;
+  --text-secondary: #a17880;
+  --text-dim: rgba(230, 200, 205, 0.3);
 
-  // Vurgu Paleti (MedAB Mavisi)
-  --accent: #1d6fe8;
-  --accent-bright: #38bdf8;
-  --accent-light: #60a5fa;
-  --accent-gradient: linear-gradient(90deg, #1d6fe8 0%, #38bdf8 100%);
-  --accent-glow: rgba(29, 111, 232, 0.19);
-  --accent-glow-bright: rgba(56, 189, 248, 0.11);
-  --watermark-color: rgba(96, 165, 250, 0.085);
+  // Vurgu Paleti (Varsayılan: Metro Kırmızı)
+  --accent: #e51400;
+  --accent-bright: #ff4d4d;
+  --accent-light: #ff8080;
+  --accent-gradient: linear-gradient(90deg, #e51400 0%, #ff4d4d 100%);
+  --accent-glow: rgba(229, 20, 0, 0.21);
+  --accent-glow-bright: rgba(255, 77, 77, 0.11);
+  --watermark-color: rgba(255, 110, 110, 0.09);
+  --panorama-color: rgba(255, 86, 86, 0.24);
 
   // Zune Düz Sistem Renkleri (pastel/saydam kutu yok)
-  --signal-live: #38bdf8;
-  --signal-ok: #60a5fa;
+  --signal-live: #ff4d4d;
+  --signal-ok: #ff8080;
   --signal-warn: #d97706;
   --signal-error: #dc2626;
 
@@ -45,25 +47,60 @@
   --radius-circle: 9999px;
 
   // Yerleşim
-  --status-bar-height: 28px;
+  --status-bar-height: 30px;
   --content-max-width: 680px;
   --staff-max-width: 1080px;
 
-  // Zune Geçiş Eğrisi
-  --ease-zune: cubic-bezier(0.16, 1, 0.3, 1);
+  // Metro UI Hareket Eğrileri (Hızlı kalkış, tüy gibi duruş / hızlı çıkış)
+  --ease-zune: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --ease-metro-in: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --ease-metro-out: cubic-bezier(0.7, 0, 1, 0.5);
+  --ease-metro-turnstile: cubic-bezier(0.08, 0.88, 0.22, 1);
 }
 
-// Alternatif Palet 1: Buzul
+// Alternatif Palet 1: MedAB Mavisi
+[data-palette='medab'] {
+  --surface-1: #091d3d;
+  --surface-2: #0c2d5c;
+  --hairline: #18273d;
+  --hairline-soft: #101b2c;
+  --text-body: #b8c6dc;
+  --text-secondary: #6c7f9d;
+  --text-dim: rgba(184, 198, 220, 0.3);
+  --accent: #1d6fe8;
+  --accent-bright: #38bdf8;
+  --accent-light: #60a5fa;
+  --accent-gradient: linear-gradient(90deg, #1d6fe8 0%, #38bdf8 100%);
+  --accent-glow: rgba(29, 111, 232, 0.19);
+  --accent-glow-bright: rgba(56, 189, 248, 0.11);
+  --watermark-color: rgba(96, 165, 250, 0.085);
+  --panorama-color: rgba(96, 165, 250, 0.24);
+  --signal-live: #38bdf8;
+  --signal-ok: #60a5fa;
+}
+
+// Alternatif Palet 2: Glacier
 [data-palette='cyan'] {
+  --surface-1: #082032;
+  --surface-2: #0b334f;
+  --hairline: #16334a;
+  --hairline-soft: #0e2233;
+  --text-body: #bdd6e8;
+  --text-secondary: #6f94b0;
+  --text-dim: rgba(189, 214, 232, 0.3);
   --accent: #0284c7;
   --accent-bright: #38bdf8;
   --accent-light: #7dd3fc;
   --accent-gradient: linear-gradient(90deg, #0284c7 0%, #7dd3fc 100%);
   --accent-glow: rgba(56, 189, 248, 0.18);
+  --accent-glow-bright: rgba(125, 211, 252, 0.11);
   --watermark-color: rgba(125, 211, 252, 0.085);
+  --panorama-color: rgba(125, 211, 252, 0.24);
+  --signal-live: #38bdf8;
+  --signal-ok: #7dd3fc;
 }
 
-// Alternatif Palet 2: Yüksek Kontrast OLED
+// Alternatif Palet 3: Yüksek Kontrast OLED (eski yüksek kontrast mavi teması)
 [data-palette='contrast'] {
   --surface-1: #071630;
   --surface-2: #0d2b57;
@@ -71,9 +108,15 @@
   --hairline-soft: #1a3052;
   --text-body: #e2ecfb;
   --text-secondary: #98b2d6;
+  --text-dim: rgba(226, 236, 251, 0.34);
   --accent: #38bdf8;
   --accent-bright: #7dd3fc;
   --accent-light: #bae6fd;
   --accent-gradient: linear-gradient(90deg, #1d6fe8 0%, #7dd3fc 100%);
+  --accent-glow: rgba(56, 189, 248, 0.19);
+  --accent-glow-bright: rgba(125, 211, 252, 0.11);
   --watermark-color: rgba(125, 211, 252, 0.11);
+  --panorama-color: rgba(125, 211, 252, 0.28);
+  --signal-live: #7dd3fc;
+  --signal-ok: #bae6fd;
 }

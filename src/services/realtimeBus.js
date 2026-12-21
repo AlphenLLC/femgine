@@ -65,7 +65,23 @@ export function ensureRealtimeBus(eventId) {
     })
     .subscribe((status) => {
       isSubscribed = status === 'SUBSCRIBED'
+      if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        isSubscribed = false
+      }
     })
+}
+
+export function reconnectRealtimeBusIfNeeded(eventId) {
+  const targetId = eventId || activeEventId || 'default'
+  if (!isSupabaseConfigured || !supabase) return
+  if (!activeChannel || !isSubscribed || activeEventId !== targetId) {
+    if (activeChannel) {
+      supabase.removeChannel(activeChannel)
+      activeChannel = null
+      isSubscribed = false
+    }
+    ensureRealtimeBus(targetId)
+  }
 }
 
 export function onRealtimeTopic(eventId, topic, handler) {

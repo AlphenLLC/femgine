@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" fill="#000000"/>
-  <rect x="10" y="10" width="108" height="108" fill="none" stroke="#1d6fe8" stroke-width="4"/>
-  <rect x="22" y="22" width="12" height="84" fill="#38bdf8"/>
-  <path d="M44 106V22h14l22 46 22-46h4v84h-12V54L80 86h-6L56 54v52H44z" fill="#ffffff"/>
+  <rect width="128" height="128" fill="#e51400"/>
+  <!-- Metro UI geometric M -->
+  <path d="M22 104V38h14l22 36 22-36h14v66H80V62L62 90h-8L36 62v42H22z" fill="#ffffff"/>
+  <!-- Crisp MedAB medical cross accent -->
+  <rect x="96" y="16" width="6" height="18" fill="#ffffff"/>
+  <rect x="90" y="22" width="18" height="6" fill="#ffffff"/>
 </svg>

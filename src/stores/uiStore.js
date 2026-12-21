@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 
 const PREFS_KEY = 'medab_ui_prefs_v1'
+const PALETTE_SCHEMA_VERSION = 2
 
 function loadPrefs() {
   try {
@@ -15,7 +16,12 @@ function loadPrefs() {
 export const useUiStore = defineStore('ui', () => {
   const saved = loadPrefs()
 
-  const palette = ref(saved.palette || 'medab')
+  // v2 ile varsayılan tema Metro Kırmızı ('crimson'); kullanıcı yeni seçim yaparsa korunur
+  const palette = ref(
+    saved.paletteVersion === PALETTE_SCHEMA_VERSION && saved.palette
+      ? saved.palette
+      : 'crimson'
+  )
   const locale = ref(saved.locale === 'en' ? 'en' : 'tr')
   const showWatermark = ref(saved.showWatermark ?? true)
   const enableGlow = ref(saved.enableGlow ?? true)
@@ -26,6 +32,7 @@ export const useUiStore = defineStore('ui', () => {
 
   const isLocked = ref(false)
   const isMediaDrawerOpen = ref(false)
+  const isTutorialOpen = ref(false)
   const activePivot = ref('yaka-karti')
   const toasts = ref([])
 
@@ -33,7 +40,7 @@ export const useUiStore = defineStore('ui', () => {
 
   function applyPalette(value) {
     if (typeof document === 'undefined') return
-    if (value === 'medab') {
+    if (!value || value === 'crimson') {
       document.documentElement.removeAttribute('data-palette')
     } else {
       document.documentElement.setAttribute('data-palette', value)
@@ -66,6 +73,7 @@ export const useUiStore = defineStore('ui', () => {
         PREFS_KEY,
         JSON.stringify({
           palette: palette.value,
+          paletteVersion: PALETTE_SCHEMA_VERSION,
           locale: locale.value,
           showWatermark: showWatermark.value,
           enableGlow: enableGlow.value,
@@ -134,6 +142,15 @@ export const useUiStore = defineStore('ui', () => {
     isMediaDrawerOpen.value = typeof force === 'boolean' ? force : !isMediaDrawerOpen.value
   }
 
+  function openTutorial() {
+    isMediaDrawerOpen.value = false
+    isTutorialOpen.value = true
+  }
+
+  function closeTutorial() {
+    isTutorialOpen.value = false
+  }
+
   function showToast(message, type = 'info', duration = 3600) {
     const id = ++toastSeq
     toasts.value.push({ id, message, type })
@@ -165,6 +182,7 @@ export const useUiStore = defineStore('ui', () => {
     glowY,
     isLocked,
     isMediaDrawerOpen,
+    isTutorialOpen,
     activePivot,
     toasts,
     setPalette,
@@ -177,6 +195,8 @@ export const useUiStore = defineStore('ui', () => {
     openLockScreen,
     unlockScreen,
     toggleMediaDrawer,
+    openTutorial,
+    closeTutorial,
     showToast,
     dismissToast
   }

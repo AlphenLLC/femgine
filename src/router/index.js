@@ -14,7 +14,7 @@ const routes = [
     name: 'staff',
     // Ayrı lazy-loaded chunk: katılımcı bundle'ında hiçbir görevli kodu bulunmaz
     component: () => import('@/modules/staff/StaffShell.vue'),
-    meta: { title: 'MedAB Görevli Konsolu', requiresStaff: true }
+    meta: { title: 'MedAB Staff', requiresStaff: true }
   },
   {
     path: '/:pathMatch(.*)*',
@@ -27,12 +27,44 @@ const router = createRouter({
   routes
 })
 
+// /staff rotasında ana ekrana eklendiğinde doğrudan /staff (?entry=staff) açılması için manifest'i dinamik değiştir
+function syncPwaManifest(isStaffRoute) {
+  if (typeof document === 'undefined') return
+  const base = import.meta.env.BASE_URL || '/'
+  const manifestHref = isStaffRoute
+    ? `${base}staff-manifest.webmanifest`
+    : `${base}manifest.webmanifest`
+
+  let manifestLink = document.querySelector('link[rel="manifest"]')
+  if (!manifestLink) {
+    manifestLink = document.createElement('link')
+    manifestLink.rel = 'manifest'
+    document.head.appendChild(manifestLink)
+  }
+  if (manifestLink.getAttribute('href') !== manifestHref) {
+    manifestLink.setAttribute('href', manifestHref)
+  }
+
+  const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]')
+  if (appleTitle) {
+    appleTitle.setAttribute('content', isStaffRoute ? 'MedAB Staff' : 'MedAB')
+  }
+}
+
 router.beforeEach(async (to) => {
+  // Ana ekrana eklenen MedAB Staff kısayolu (start_url: ./?entry=staff) doğrudan /staff açar
+  if (to.path === '/' && to.query?.entry === 'staff') {
+    return { path: '/staff', replace: true }
+  }
+
+  const isStaffRoute = Boolean(to.meta?.requiresStaff)
+  syncPwaManifest(isStaffRoute)
+
   if (to.meta?.title) {
     document.title = to.meta.title
   }
 
-  if (to.meta?.requiresStaff) {
+  if (isStaffRoute) {
     const session = useSessionStore()
     await session.initStaffAuth()
   }

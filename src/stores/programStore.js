@@ -4,9 +4,11 @@ import {
   fetchActiveEvent,
   fetchProgramSlots,
   subscribeProgramSlots,
+  toggleEventModule,
   updateEventEnabledModules,
   updateEventPulseConfig
 } from '@/services/programService'
+import { reconnectRealtimeBusIfNeeded } from '@/services/realtimeBus'
 import { DEFAULT_ENABLED_MODULES, DEFAULT_PULSE_CONFIG } from '@/services/supabaseClient'
 
 const CACHE_KEY = 'medab_program_cache_v1'
@@ -63,6 +65,15 @@ export const useProgramStore = defineStore('program', () => {
 
   async function saveEnabledModules(nextList) {
     const updated = await updateEventEnabledModules(event.value?.id, nextList)
+    if (updated) {
+      event.value = { ...(event.value || {}), ...updated }
+      persistCache()
+    }
+    return updated
+  }
+
+  async function setModuleEnabled(moduleKey, enabled) {
+    const updated = await toggleEventModule(event.value?.id, moduleKey, enabled)
     if (updated) {
       event.value = { ...(event.value || {}), ...updated }
       persistCache()
@@ -135,9 +146,19 @@ export const useProgramStore = defineStore('program', () => {
 
   function startRealtime() {
     stopRealtime()
-    unsubscribe = subscribeProgramSlots(event.value?.id, () => {
+    unsubscribe = subscribeProgramSlots(event.value?.id, (payload) => {
+      if (payload?.event && typeof payload.event === 'object') {
+        event.value = { ...(event.value || {}), ...payload.event }
+        lastUpdatedAt.value = new Date().toISOString()
+        persistCache()
+        return
+      }
       loadProgram({ silent: true }).catch(() => {})
     })
+  }
+
+  function ensureLiveConnection() {
+    reconnectRealtimeBusIfNeeded(event.value?.id)
   }
 
   function stopRealtime() {
@@ -162,11 +183,13 @@ export const useProgramStore = defineStore('program', () => {
     getLiveSlot,
     isModuleEnabled,
     saveEnabledModules,
+    setModuleEnabled,
     savePulseConfig,
     isBookmarked,
     toggleBookmark,
     loadProgram,
     startRealtime,
+    ensureLiveConnection,
     stopRealtime
   }
 })

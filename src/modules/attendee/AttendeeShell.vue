@@ -11,6 +11,7 @@ import ZuneWatermark from '@/components/ZuneWatermark.vue'
 import MediaDrawer from '@/components/MediaDrawer.vue'
 import LockScreen from '@/components/LockScreen.vue'
 import AppleInstallPrompt from '@/components/AppleInstallPrompt.vue'
+import MetroTutorial from '@/components/MetroTutorial.vue'
 import BadgePivot from './BadgePivot.vue'
 import MealPivot from './MealPivot.vue'
 import ProgramPivot from './ProgramPivot.vue'
@@ -43,7 +44,9 @@ const { t } = useI18n()
 
 const navRef = ref(null)
 const isMenuOpen = ref(false)
-const pivotSlideName = ref('zune-pivot-next')
+const launchingKey = ref('')
+const pivotSlideName = ref('metro-pivot-next')
+const turnstileName = ref('wp-turnstile-forward')
 let swipeStartX = 0
 let swipeStartY = 0
 
@@ -95,16 +98,37 @@ const accentBarStyle = computed(() => {
   }
 })
 
+function toggleMenu() {
+  launchingKey.value = ''
+  if (isMenuOpen.value) {
+    turnstileName.value = 'wp-turnstile-backward'
+    isMenuOpen.value = false
+  } else {
+    turnstileName.value = 'wp-turnstile-forward'
+    isMenuOpen.value = true
+  }
+}
+
 function selectView(key, event) {
   if (event) ui.moveGlowFromEvent(event)
 
-  // Ana pivot sekmeleri arasındaki yönü belirle (Zune yatay kayma yönü)
+  // Ana pivot sekmeleri arasındaki yönü belirle (Metro yatay kayma yönü)
   const prevIdx = visiblePrimaryPivots.value.findIndex((p) => p.key === ui.activePivot)
   const nextIdx = visiblePrimaryPivots.value.findIndex((p) => p.key === key)
   if (prevIdx !== -1 && nextIdx !== -1 && nextIdx !== prevIdx) {
-    pivotSlideName.value = nextIdx > prevIdx ? 'zune-pivot-next' : 'zune-pivot-prev'
+    pivotSlideName.value = nextIdx > prevIdx ? 'metro-pivot-next' : 'metro-pivot-prev'
   }
 
+  const goingToSecondary = visibleSecondaryViews.value.some((v) => v.key === key)
+  // Menüden bir öğe seçildiyse her zaman ileri Turnstile + Continuum ile açılır
+  turnstileName.value = isMenuOpen.value || goingToSecondary
+    ? 'wp-turnstile-forward'
+    : 'wp-turnstile-backward'
+
+  launchingKey.value = isMenuOpen.value ? key : ''
+  if (isMenuOpen.value && event?.currentTarget) {
+    event.currentTarget.classList.add('is-launching')
+  }
   isMenuOpen.value = false
   ui.setActivePivot(key)
   nextTick(() => {
@@ -130,6 +154,7 @@ async function handleQueueTap() {
 }
 
 function returnToPrimary() {
+  turnstileName.value = 'wp-turnstile-backward'
   const first = visiblePrimaryPivots.value[0]?.key || 'ayarlar'
   ui.setActivePivot(first)
 }
@@ -193,6 +218,7 @@ onMounted(async () => {
     <StatusBar @open-queue="handleQueueTap" />
     <MediaDrawer @go-program="selectView(program.isModuleEnabled('program') ? 'program' : visiblePrimaryPivots[0]?.key || 'ayarlar')" />
     <LockScreen />
+    <MetroTutorial />
 
     <div class="attendee-frame">
       <!-- Dışa taşan Zune HD üst panorama başlığı -->
@@ -219,22 +245,22 @@ onMounted(async () => {
 
         <ZuneWatermark
           :label="panoramaLabel"
-          :offset-index="isMenuOpen ? 0 : activeSecondaryView ? 0 : activePrimaryIndex"
+          :offset-index="isMenuOpen || activeSecondaryView ? 0 : activePrimaryIndex"
           :total-steps="isMenuOpen || activeSecondaryView ? 1 : visiblePrimaryPivots.length"
         />
         <button
           type="button"
           class="menu-trigger"
           :aria-expanded="isMenuOpen"
-          @click.stop="isMenuOpen = !isMenuOpen"
+          @click.stop="toggleMenu"
         >
           {{ isMenuOpen ? t('common.close') : t('common.menu') }}
         </button>
       </div>
 
-      <!-- Windows Phone 8 / 8.1 Turnstile 3D geçişi: yalnızca ayrı menü ve ayrı ikincil ekranlar için -->
-      <div class="wp8-turnstile-stage">
-        <transition :name="ui.enableAnimations ? 'wp8-turnstile' : ''" mode="out-in">
+      <!-- Windows Phone 8 / 8.1 yönlü Turnstile 3D geçişi + aşamalı Feather -->
+      <div class="wp-turnstile-stage">
+        <transition :name="ui.enableAnimations ? turnstileName : ''" mode="out-in">
           <!-- 1) Ayrı Zune HD Dikey Menüsü -->
           <nav
             v-if="isMenuOpen"
@@ -242,13 +268,16 @@ onMounted(async () => {
             class="zune-vertical-menu"
             aria-label="Zune ana menü"
           >
-            <div class="zune-menu-group">
+            <div class="zune-menu-group metro-menu-feather">
               <button
                 v-for="item in visiblePrimaryPivots"
                 :key="item.key"
                 type="button"
                 class="zune-menu-link zune-pivot-title"
-                :class="{ 'is-active': ui.activePivot === item.key }"
+                :class="{
+                  'is-active': ui.activePivot === item.key,
+                  'is-launching': launchingKey === item.key
+                }"
                 @click.stop="selectView(item.key, $event)"
               >
                 {{ t(item.labelKey) }}
@@ -257,34 +286,43 @@ onMounted(async () => {
 
             <div class="zune-rule" />
 
-            <div class="zune-menu-group">
+            <div class="zune-menu-group metro-menu-feather metro-menu-feather--delayed">
               <button
                 v-for="sec in visibleSecondaryViews"
                 :key="sec.key"
                 type="button"
                 class="zune-menu-sublink"
-                :class="{ 'is-active': ui.activePivot === sec.key }"
+                :class="{
+                  'is-active': ui.activePivot === sec.key,
+                  'is-launching': launchingKey === sec.key
+                }"
                 @click.stop="selectView(sec.key, $event)"
               >
                 <strong class="zune-pivot-title">{{ t(sec.labelKey) }}</strong>
                 <span>{{ t(sec.descKey) }}</span>
               </button>
             </div>
+
+            <div class="zune-rule" />
+
+            <div class="zune-menu-group metro-menu-feather metro-menu-feather--delayed">
+              <button
+                type="button"
+                class="zune-action zune-action--muted"
+                @click.stop="turnstileName = 'wp-turnstile-backward'; isMenuOpen = false; ui.openTutorial()"
+              >
+                {{ t('settings.openTutorial') }}
+              </button>
+            </div>
           </nav>
 
-          <!-- 2) Ayrı İkincil Ekran (destek / nabız / ayarlar) -->
+          <!-- 2) Ayrı İkincil Ekran (destek / nabız / ayarlar) — Zune panorama başlığı tek başlık olarak kalır -->
           <div v-else-if="activeSecondaryView" :key="screenLayerKey" class="subpage-wrap">
-            <header class="subpage-header">
-              <div class="subpage-header__row">
-                <h1 class="subpage-header__title">{{ t(activeSecondaryView.labelKey) }}</h1>
-              </div>
-
-              <div class="zune-accent-track" aria-hidden="true">
-                <div class="zune-accent-bar" :style="accentBarStyle" />
-              </div>
+            <header v-if="!ui.showWatermark" class="subpage-header">
+              <h1 class="subpage-header__title">{{ t(activeSecondaryView.labelKey) }}</h1>
             </header>
 
-            <main class="pivot-stage">
+            <main class="pivot-stage pivot-stage--subpage metro-subpage-feather">
               <component :is="activeSecondaryView.component" />
             </main>
           </div>
@@ -418,68 +456,7 @@ onMounted(async () => {
   }
 }
 
-// WP8 / 8.1 3D Turnstile sahnesi (sol kenar menteşeli sayfa dönüşü)
-.wp8-turnstile-stage {
-  perspective: 1100px;
-  perspective-origin: 0% 35%;
-}
-
-.wp8-turnstile-enter-active {
-  transform-origin: left center;
-  transition: transform 0.34s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.26s ease;
-  backface-visibility: hidden;
-}
-
-.wp8-turnstile-leave-active {
-  transform-origin: left center;
-  transition: transform 0.2s cubic-bezier(0.7, 0, 0.9, 0.4), opacity 0.18s ease;
-  backface-visibility: hidden;
-}
-
-.wp8-turnstile-enter-from {
-  opacity: 0;
-  transform: rotateY(-52deg) translate3d(-14px, 0, 0);
-}
-
-.wp8-turnstile-leave-to {
-  opacity: 0;
-  transform: rotateY(46deg) translate3d(10px, 0, 0);
-}
-
-// Ana ekran Zune yatay yönlü pivot geçişi
-.zune-pivot-next-enter-active,
-.zune-pivot-prev-enter-active {
-  transition: transform 0.28s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.22s ease;
-  will-change: transform, opacity;
-}
-
-.zune-pivot-next-leave-active,
-.zune-pivot-prev-leave-active {
-  transition: transform 0.16s cubic-bezier(0.4, 0, 1, 1), opacity 0.14s ease;
-  will-change: transform, opacity;
-}
-
-.zune-pivot-next-enter-from {
-  opacity: 0;
-  transform: translate3d(52px, 0, 0);
-}
-
-.zune-pivot-next-leave-to {
-  opacity: 0;
-  transform: translate3d(-28px, 0, 0);
-}
-
-.zune-pivot-prev-enter-from {
-  opacity: 0;
-  transform: translate3d(-52px, 0, 0);
-}
-
-.zune-pivot-prev-leave-to {
-  opacity: 0;
-  transform: translate3d(28px, 0, 0);
-}
-
-// Dışa taşan yatay pivot barı
+// Dışa taşan yatay pivot barı (tüm geçiş animasyonları _motion.scss üzerinden ortak yönetilir)
 .pivot-header {
   margin-bottom: 1.45rem;
 }
@@ -535,21 +512,18 @@ onMounted(async () => {
 }
 
 .subpage-header {
-  margin-bottom: 1.45rem;
-}
-
-.subpage-header__row {
-  display: flex;
-  align-items: center;
-  padding: 0.15rem 1.15rem 0.6rem;
+  margin-bottom: 1rem;
 }
 
 .subpage-header__title {
   margin: 0;
-  font-size: clamp(1.38rem, 5.2vw, 1.75rem);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: -0.015em;
+  padding: 0 1.15rem;
+  font-family: 'Segoe UI', 'Selawik', 'Open Sans', sans-serif;
+  font-size: clamp(2.4rem, 10.5vw, 3.3rem);
+  font-weight: 300;
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+  text-transform: lowercase;
   color: var(--text-primary);
 }
 
@@ -610,6 +584,10 @@ onMounted(async () => {
 .pivot-stage {
   padding: 0 1.15rem;
   min-height: 58dvh;
+
+  &--subpage {
+    padding-top: 1rem;
+  }
 
   &--clip {
     overflow-x: hidden;

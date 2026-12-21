@@ -174,6 +174,52 @@ export async function setLiveProgramSlot(slotId) {
   return data
 }
 
+export async function toggleEventModule(eventId, moduleKey, enabled) {
+  const targetEventId = eventId || (await getActiveEventId())
+
+  if (!isSupabaseConfigured || !supabase) {
+    const state = readDemoState()
+    const current = Array.isArray(state.event.enabled_modules) ? state.event.enabled_modules : []
+    state.event.enabled_modules = enabled
+      ? [...new Set([...current, moduleKey])]
+      : current.filter((k) => k !== moduleKey)
+    writeDemoState(state, 'program')
+    await broadcastPing(targetEventId, 'program', { event: state.event })
+    return state.event
+  }
+
+  const { data, error } = await supabase.rpc('set_event_module_enabled', {
+    p_event_id: targetEventId,
+    p_module_key: moduleKey,
+    p_enabled: Boolean(enabled)
+  })
+
+  if (error) throw error
+  // Katılımcılara yayınlanan pakette görevli isimleri gönderilmez (yalnızca etkinlik verisi)
+  const { last_change: _ignored, ...publicEvent } = data || {}
+  await broadcastPing(targetEventId, 'program', { event: publicEvent })
+  await broadcastPing(targetEventId, 'telemetry')
+  return data
+}
+
+export async function fetchModuleAuditSummary(eventId) {
+  const targetEventId = eventId || (await getActiveEventId())
+
+  if (!isSupabaseConfigured || !supabase) {
+    return { latest: null, by_module: {} }
+  }
+
+  const { data, error } = await supabase.rpc('get_module_audit_summary', {
+    p_event_id: targetEventId
+  })
+
+  if (error) throw error
+  return {
+    latest: data?.latest || null,
+    by_module: data?.by_module || {}
+  }
+}
+
 export async function updateEventEnabledModules(eventId, enabledModules) {
   const targetEventId = eventId || (await getActiveEventId())
   const cleanList = Array.isArray(enabledModules) ? [...new Set(enabledModules)] : []
@@ -182,7 +228,7 @@ export async function updateEventEnabledModules(eventId, enabledModules) {
     const state = readDemoState()
     state.event.enabled_modules = cleanList
     writeDemoState(state, 'program')
-    await broadcastPing(targetEventId, 'program')
+    await broadcastPing(targetEventId, 'program', { event: state.event })
     return state.event
   }
 
@@ -194,7 +240,7 @@ export async function updateEventEnabledModules(eventId, enabledModules) {
     .single()
 
   if (error) throw error
-  await broadcastPing(targetEventId, 'program')
+  await broadcastPing(targetEventId, 'program', { event: data })
   return data
 }
 
@@ -224,12 +270,17 @@ export async function updateEventPulseConfig(eventId, pulseConfig) {
     .single()
 
   if (error) throw error
-  await broadcastPing(targetEventId, 'program')
+  await broadcastPing(targetEventId, 'program', { event: data })
   return data
 }
 
 export function subscribeProgramSlots(eventId, onUpdate) {
-  return onRealtimeTopic(eventId, 'program', () => {
-    withJitter(onUpdate)
+  return onRealtimeTopic(eventId, 'program', (payload) => {
+    if (payload?.event) {
+      // Etkinlik menü/nabız değişikliği doğrudan paketten geldiyse ek DB sorgusu olmadan anında uygula
+      onUpdate(payload)
+      return
+    }
+    withJitter(() => onUpdate(payload || {}))
   })
 }

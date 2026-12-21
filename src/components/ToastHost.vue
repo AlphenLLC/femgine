@@ -86,9 +86,12 @@ const { t } = useI18n()
   opacity: 0.75;
 }
 
-.zune-banner-enter-active,
+.zune-banner-enter-active {
+  transition: transform 0.24s var(--ease-metro-in), opacity 0.18s var(--ease-metro-in);
+}
+
 .zune-banner-leave-active {
-  transition: transform 0.22s var(--ease-zune), opacity 0.18s ease;
+  transition: transform 0.13s var(--ease-metro-out), opacity 0.12s var(--ease-metro-out);
 }
 
 .zune-banner-enter-from,

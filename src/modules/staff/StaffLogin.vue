@@ -1,13 +1,19 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useUiStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
 import ZuneWatermark from '@/components/ZuneWatermark.vue'
 
+const router = useRouter()
 const session = useSessionStore()
 const ui = useUiStore()
 const { t } = useI18n()
+
+function goToAttendee() {
+  router.push('/')
+}
 
 const email = ref('')
 const password = ref('')
@@ -192,6 +198,16 @@ async function handleSaveNewPassword() {
             </button>
           </div>
         </form>
+
+        <div class="staff-auth__switch">
+          <button
+            type="button"
+            class="zune-action zune-action--muted"
+            @click="goToAttendee"
+          >
+            {{ t('staff.attendeeSignIn') }}
+          </button>
+        </div>
       </section>
     </main>
   </div>
@@ -261,5 +277,9 @@ async function handleSaveNewPassword() {
   align-items: center;
   gap: 1.25rem;
   flex-wrap: wrap;
+}
+
+.staff-auth__switch {
+  margin-top: 1.25rem;
 }
 </style>

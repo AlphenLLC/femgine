@@ -16,6 +16,25 @@ const queue = useOfflineQueueStore()
 const { t } = useI18n()
 
 let unsubRegistration = null
+let lastProgramSyncAt = 0
+
+function resyncProgramThrottled(force = false) {
+  const now = Date.now()
+  if (!force && now - lastProgramSyncAt < 20000) return
+  lastProgramSyncAt = now
+  program.ensureLiveConnection()
+  program.loadProgram({ silent: true }).catch(() => {})
+}
+
+function handleVisibilityResume() {
+  if (document.visibilityState === 'visible') {
+    resyncProgramThrottled(false)
+  }
+}
+
+function handleOnlineResume() {
+  resyncProgramThrottled(true)
+}
 
 onMounted(async () => {
   queue.bindNetworkListeners((res) => {
@@ -33,11 +52,14 @@ onMounted(async () => {
 
   try {
     await program.loadProgram()
+    lastProgramSyncAt = Date.now()
   } catch {
     ui.showToast(t('toast.programCache'), 'warn')
   }
 
   program.startRealtime()
+  document.addEventListener('visibilitychange', handleVisibilityResume)
+  window.addEventListener('online', handleOnlineResume)
 
   // Staff QR okuttuğunda katılımcı kartı / yemek kuponu ek DB sorgusu yapmadan anında güncellenir
   unsubRegistration = subscribeRegistrationUpdate(program.event?.id, (patch) => {
@@ -51,6 +73,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityResume)
+  window.removeEventListener('online', handleOnlineResume)
   program.stopRealtime()
   if (unsubRegistration) unsubRegistration()
 })

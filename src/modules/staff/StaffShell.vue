@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -32,34 +32,44 @@ import StaffPingPanel from './StaffPingPanel.vue'
 import StaffAttendees from './StaffAttendees.vue'
 import StaffModeration from './StaffModeration.vue'
 import StaffTelemetry from './StaffTelemetry.vue'
+import StaffSettings from './StaffSettings.vue'
+import StaffTutorial from './StaffTutorial.vue'
 
-// Ana ekran yatay pivotu: 1. sırada QR OKUT, hemen yanında TELSİZ
-const PRIMARY_MODULES = [
+// Temel ana ekran sekmeleri: 1. QR OKUT, 2. TELSİZ (her hesap menüden istediklerini yanına sabitleyebilir)
+const CORE_PRIMARY_MODULES = [
   { key: 'scanner', labelKey: 'staff.tabScanner', component: StaffScanner },
   { key: 'ping', labelKey: 'staff.tabPing', component: StaffPingPanel }
 ]
 
-// Diğer tüm yönetim modülleri Zune dikey menüsünden açılır (AttendeeShell ile aynı akış)
-const SECONDARY_MODULES = [
+// Menüden açılan ve hesaba özel ana ekrana eklenebilen yönetim modülleri
+const PINNABLE_MODULES = [
   { key: 'program', labelKey: 'staff.tabProgram', descKey: 'staff.descProgram', component: StaffProgramManager },
   { key: 'attendees', labelKey: 'staff.tabAttendees', descKey: 'staff.descAttendees', component: StaffAttendees },
   { key: 'moderation', labelKey: 'staff.tabModeration', descKey: 'staff.descModeration', component: StaffModeration },
   { key: 'menus', labelKey: 'staff.tabMenus', descKey: 'staff.descMenus', component: StaffMenuManager },
-  { key: 'telemetry', labelKey: 'staff.tabTelemetry', descKey: 'staff.descTelemetry', component: StaffTelemetry }
+  { key: 'telemetry', labelKey: 'staff.tabTelemetry', descKey: 'staff.descTelemetry', component: StaffTelemetry },
+  { key: 'settings', labelKey: 'staff.tabSettings', descKey: 'staff.descSettings', component: StaffSettings }
 ]
 
 const STATION_KEY = 'medab_staff_station_v1'
 const SOUND_KEY = 'medab_staff_ping_sound_v1'
+const PINNED_KEY_PREFIX = 'medab_staff_pinned_v1:'
+const STAFF_TUTORIAL_SEEN_KEY = 'medab_staff_tutorial_seen_v1'
 
 const session = useSessionStore()
 const program = useProgramStore()
 const ui = useUiStore()
 const { t, locale, setLocale } = useI18n()
 
+const navRef = ref(null)
 const activeTab = ref('scanner')
 const isMenuOpen = ref(false)
-const pivotSlideName = ref('zune-pivot-next')
+const launchingKey = ref('')
+const pivotSlideName = ref('metro-pivot-next')
+const turnstileName = ref('wp-turnstile-forward')
 const quickScannerOpen = ref(false)
+const staffTutorialOpen = ref(false)
+const pinnedKeys = ref([])
 let swipeStartX = 0
 let swipeStartY = 0
 
@@ -93,16 +103,77 @@ const myDisplayName = computed(
     'Staff'
 )
 
+function loadPinnedForUser(userId) {
+  if (!userId || typeof localStorage === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(`${PINNED_KEY_PREFIX}${userId}`)
+    const parsed = raw ? JSON.parse(raw) : []
+    const validKeys = new Set(PINNABLE_MODULES.map((m) => m.key))
+    return Array.isArray(parsed) ? parsed.filter((k) => validKeys.has(k)) : []
+  } catch {
+    return []
+  }
+}
+
+function savePinnedForUser(userId, list) {
+  if (!userId || typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(`${PINNED_KEY_PREFIX}${userId}`, JSON.stringify(list))
+  } catch {
+    // ignore
+  }
+}
+
+function isPinned(key) {
+  return pinnedKeys.value.includes(key)
+}
+
+function togglePinModule(mod) {
+  const key = mod.key
+  const exists = pinnedKeys.value.includes(key)
+  const next = exists
+    ? pinnedKeys.value.filter((k) => k !== key)
+    : [...pinnedKeys.value, key]
+  pinnedKeys.value = next
+  savePinnedForUser(myUserId.value, next)
+  ui.showToast(
+    t(exists ? 'staff.toastUnpinned' : 'staff.toastPinned', { name: t(mod.labelKey) }),
+    'info',
+    2200
+  )
+}
+
+watch(
+  myUserId,
+  (uid) => {
+    pinnedKeys.value = loadPinnedForUser(uid)
+  },
+  { immediate: true }
+)
+
+// Hesabın ana ekran pivotu: QR OKUT + TELSİZ + kendi sabitlediği modüller
+const primaryModules = computed(() => {
+  const pinnedList = pinnedKeys.value
+    .map((k) => PINNABLE_MODULES.find((m) => m.key === k))
+    .filter(Boolean)
+  return [...CORE_PRIMARY_MODULES, ...pinnedList]
+})
+
+// Sabitlenmemiş modüller ayrı alt ekran olarak açılır
+const unpinnedSecondaryModules = computed(() =>
+  PINNABLE_MODULES.filter((m) => !pinnedKeys.value.includes(m.key))
+)
+
 const activeSecondaryModule = computed(
-  () => SECONDARY_MODULES.find((m) => m.key === activeTab.value) || null
+  () => unpinnedSecondaryModules.value.find((m) => m.key === activeTab.value) || null
 )
 
 const activePrimaryIndex = computed(() => {
-  const idx = PRIMARY_MODULES.findIndex((m) => m.key === activeTab.value)
+  const idx = primaryModules.value.findIndex((m) => m.key === activeTab.value)
   return idx >= 0 ? idx : 0
 })
 
-const currentPrimaryModule = computed(() => PRIMARY_MODULES[activePrimaryIndex.value])
+const currentPrimaryModule = computed(() => primaryModules.value[activePrimaryIndex.value])
 
 const panoramaLabel = computed(() => {
   if (isMenuOpen.value) return t('panorama.menu')
@@ -121,7 +192,7 @@ const accentBarStyle = computed(() => {
   if (activeSecondaryModule.value) {
     return { width: '72px', transform: 'translate3d(0, 0, 0)' }
   }
-  const count = PRIMARY_MODULES.length
+  const count = Math.max(1, primaryModules.value.length)
   const slotWidthPct = 100 / count
   return {
     width: `${slotWidthPct}%`,
@@ -129,15 +200,36 @@ const accentBarStyle = computed(() => {
   }
 })
 
+function toggleMenu() {
+  launchingKey.value = ''
+  if (isMenuOpen.value) {
+    turnstileName.value = 'wp-turnstile-backward'
+    isMenuOpen.value = false
+  } else {
+    turnstileName.value = 'wp-turnstile-forward'
+    isMenuOpen.value = true
+  }
+}
+
 function selectStaffView(key, event) {
   if (event) ui.moveGlowFromEvent(event)
 
-  const prev = PRIMARY_MODULES.findIndex((m) => m.key === activeTab.value)
-  const next = PRIMARY_MODULES.findIndex((m) => m.key === key)
+  const prev = primaryModules.value.findIndex((m) => m.key === activeTab.value)
+  const next = primaryModules.value.findIndex((m) => m.key === key)
   if (prev !== -1 && next !== -1 && next !== prev) {
-    pivotSlideName.value = next > prev ? 'zune-pivot-next' : 'zune-pivot-prev'
+    pivotSlideName.value = next > prev ? 'metro-pivot-next' : 'metro-pivot-prev'
   }
 
+  const goingToSecondary = unpinnedSecondaryModules.value.some((m) => m.key === key)
+  turnstileName.value = isMenuOpen.value || goingToSecondary
+    ? 'wp-turnstile-forward'
+    : 'wp-turnstile-backward'
+
+  launchingKey.value = isMenuOpen.value ? key : ''
+  if (isMenuOpen.value && event?.currentTarget) {
+    const targetRow = event.currentTarget.closest?.('.staff-menu-item-row') || event.currentTarget
+    targetRow.classList.add('is-launching')
+  }
   isMenuOpen.value = false
   activeTab.value = key
 
@@ -147,9 +239,15 @@ function selectStaffView(key, event) {
   if (key === 'ping') {
     unreadPingCount.value = 0
   }
+
+  nextTick(() => {
+    const activeBtn = navRef.value?.querySelector(`[data-staff-tab="${key}"]`)
+    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' })
+  })
 }
 
 function returnToPrimary() {
+  turnstileName.value = 'wp-turnstile-backward'
   isMenuOpen.value = false
   activeTab.value = 'scanner'
 }
@@ -168,10 +266,11 @@ function onTouchEnd(e) {
   const dy = endY - swipeStartY
 
   if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-    if (dx < 0 && activePrimaryIndex.value < PRIMARY_MODULES.length - 1) {
-      selectStaffView(PRIMARY_MODULES[activePrimaryIndex.value + 1].key)
+    const list = primaryModules.value
+    if (dx < 0 && activePrimaryIndex.value < list.length - 1) {
+      selectStaffView(list[activePrimaryIndex.value + 1].key)
     } else if (dx > 0 && activePrimaryIndex.value > 0) {
-      selectStaffView(PRIMARY_MODULES[activePrimaryIndex.value - 1].key)
+      selectStaffView(list[activePrimaryIndex.value - 1].key)
     }
   }
 }
@@ -412,10 +511,18 @@ watch(
         }
       )
       refreshPushState().catch(() => {})
+      try {
+        if (localStorage.getItem(STAFF_TUTORIAL_SEEN_KEY) !== '1') {
+          staffTutorialOpen.value = true
+        }
+      } catch {
+        // ignore
+      }
     } else {
       disconnectStaffComms()
       onlineStaff.value = []
       unreadPingCount.value = 0
+      staffTutorialOpen.value = false
       dismissBanner()
     }
   },
@@ -573,22 +680,22 @@ onUnmounted(() => {
           <ZuneWatermark
             :label="panoramaLabel"
             :offset-index="isMenuOpen || activeSecondaryModule ? 0 : activePrimaryIndex"
-            :total-steps="isMenuOpen || activeSecondaryModule ? 1 : PRIMARY_MODULES.length"
+            :total-steps="isMenuOpen || activeSecondaryModule ? 1 : primaryModules.length"
           />
 
           <button
             type="button"
             class="menu-trigger"
             :aria-expanded="isMenuOpen"
-            @click.stop="isMenuOpen = !isMenuOpen"
+            @click.stop="toggleMenu"
           >
             {{ isMenuOpen ? t('common.close') : t('common.menu') }}
           </button>
         </div>
 
-        <!-- Windows Phone 8 / 8.1 Turnstile 3D geçişi: menü ve ikincil yönetim ekranları -->
-        <div class="wp8-turnstile-stage">
-          <transition :name="ui.enableAnimations ? 'wp8-turnstile' : ''" mode="out-in">
+        <!-- Windows Phone 8 / 8.1 yönlü Turnstile 3D geçişi + aşamalı Feather -->
+        <div class="wp-turnstile-stage">
+          <transition :name="ui.enableAnimations ? turnstileName : ''" mode="out-in">
             <!-- 1) Ayrı Zune HD Görevli Menüsü -->
             <nav
               v-if="isMenuOpen"
@@ -596,13 +703,16 @@ onUnmounted(() => {
               class="zune-vertical-menu"
               aria-label="Staff menu"
             >
-              <div class="zune-menu-group">
+              <div class="zune-menu-group metro-menu-feather">
                 <button
-                  v-for="item in PRIMARY_MODULES"
+                  v-for="item in CORE_PRIMARY_MODULES"
                   :key="item.key"
                   type="button"
                   class="zune-menu-link zune-pivot-title"
-                  :class="{ 'is-active': activeTab === item.key }"
+                  :class="{
+                    'is-active': activeTab === item.key,
+                    'is-launching': launchingKey === item.key
+                  }"
                   @click.stop="selectStaffView(item.key, $event)"
                 >
                   {{ t(item.labelKey) }}
@@ -617,18 +727,50 @@ onUnmounted(() => {
 
               <div class="zune-rule" />
 
-              <div class="zune-menu-group">
-                <button
-                  v-for="sec in SECONDARY_MODULES"
+              <div class="zune-menu-group zune-menu-group--full metro-menu-feather metro-menu-feather--delayed">
+                <div
+                  v-for="sec in PINNABLE_MODULES"
                   :key="sec.key"
-                  type="button"
-                  class="zune-menu-sublink"
-                  :class="{ 'is-active': activeTab === sec.key }"
-                  @click.stop="selectStaffView(sec.key, $event)"
+                  class="staff-menu-item-row"
+                  :class="{ 'is-launching': launchingKey === sec.key }"
                 >
-                  <strong class="zune-pivot-title">{{ t(sec.labelKey) }}</strong>
-                  <span>{{ t(sec.descKey) }}</span>
-                </button>
+                  <button
+                    type="button"
+                    class="zune-menu-sublink"
+                    :class="{ 'is-active': activeTab === sec.key }"
+                    @click.stop="selectStaffView(sec.key, $event)"
+                  >
+                    <strong class="zune-pivot-title">{{ t(sec.labelKey) }}</strong>
+                    <span>{{ t(sec.descKey) }}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="staff-pin-btn"
+                    :class="{ 'is-pinned': isPinned(sec.key) }"
+                    :title="isPinned(sec.key) ? t('staff.unpinFromHome') : t('staff.pinToHome')"
+                    :aria-pressed="isPinned(sec.key)"
+                    @click.stop="togglePinModule(sec)"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        v-if="isPinned(sec.key)"
+                        d="M5 13l4 4L19 7"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        stroke-linecap="square"
+                      />
+                      <path
+                        v-else
+                        d="M12 5v14M5 12h14"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        stroke-linecap="square"
+                      />
+                    </svg>
+                    <span>{{ isPinned(sec.key) ? t('staff.pinnedOnHome') : t('staff.pinToHome') }}</span>
+                  </button>
+                </div>
               </div>
 
               <div class="zune-rule" />
@@ -657,33 +799,32 @@ onUnmounted(() => {
               </div>
             </nav>
 
-            <!-- 2) Ayrı İkincil Yönetim Ekranı (program / katılımcılar / moderasyon / menüler / telemetri) -->
+            <!-- 2) Ayrı İkincil Yönetim Ekranı — Zune panorama başlığı tek başlık olarak kalır -->
             <div v-else-if="activeSecondaryModule" :key="screenLayerKey" class="subpage-wrap">
-              <header class="subpage-header">
-                <div class="subpage-header__row">
-                  <h1 class="subpage-header__title">{{ t(activeSecondaryModule.labelKey) }}</h1>
-                </div>
-
-                <div class="zune-accent-track" aria-hidden="true">
-                  <div class="zune-accent-bar" :style="accentBarStyle" />
-                </div>
+              <header v-if="!ui.showWatermark" class="subpage-header">
+                <h1 class="subpage-header__title">{{ t(activeSecondaryModule.labelKey) }}</h1>
               </header>
 
-              <main class="staff-stage">
-                <component :is="activeSecondaryModule.component" />
+              <main class="staff-stage staff-stage--subpage metro-subpage-feather">
+                <StaffSettings
+                  v-if="activeSecondaryModule.key === 'settings'"
+                  @open-tutorial="staffTutorialOpen = true"
+                />
+                <component v-else :is="activeSecondaryModule.component" />
               </main>
             </div>
 
-            <!-- 3) Ana Ekran Yatay Pivotu: QR OKUT & TELSİZ -->
+            <!-- 3) Ana Ekran Yatay Pivotu: QR OKUT, TELSİZ ve hesabın sabitlediği modüller -->
             <div v-else :key="screenLayerKey" class="primary-wrap">
               <header class="staff-header">
-                <nav class="staff-nav" aria-label="Staff primary tools">
+                <nav ref="navRef" class="staff-nav" aria-label="Staff primary tools">
                   <button
-                    v-for="mod in PRIMARY_MODULES"
+                    v-for="mod in primaryModules"
                     :key="mod.key"
                     type="button"
                     class="staff-nav__item"
                     :class="{ 'is-active': mod.key === currentPrimaryModule.key }"
+                    :data-staff-tab="mod.key"
                     @click.stop="selectStaffView(mod.key, $event)"
                   >
                     {{ t(mod.labelKey) }}
@@ -728,6 +869,11 @@ onUnmounted(() => {
                     @ack-ping="handleAckPing"
                     @clear-history="handleClearPingHistory"
                   />
+                  <StaffSettings
+                    v-else-if="currentPrimaryModule.key === 'settings'"
+                    key="settings"
+                    @open-tutorial="staffTutorialOpen = true"
+                  />
                   <component
                     v-else
                     :is="currentPrimaryModule.component"
@@ -756,7 +902,7 @@ onUnmounted(() => {
       </button>
 
       <!-- Hızlı QR Tarayıcı Katmanı -->
-      <transition :name="ui.enableAnimations ? 'quick-qr-sheet' : ''">
+      <transition :name="ui.enableAnimations ? 'metro-sheet-bottom' : ''">
         <div
           v-if="quickScannerOpen"
           class="quick-qr-overlay"
@@ -787,6 +933,7 @@ onUnmounted(() => {
       </transition>
 
       <AppleInstallPrompt mode="banner" staff-hint />
+      <StaffTutorial :open="staffTutorialOpen" @close="staffTutorialOpen = false" />
     </template>
   </div>
 </template>
@@ -811,7 +958,8 @@ onUnmounted(() => {
   border-bottom: 1px solid rgba(255, 255, 255, 0.22);
 
   &--urgent {
-    background: #b91c1c;
+    background: #990c00;
+    border-bottom: 2px solid #ffffff;
   }
 }
 
@@ -962,51 +1110,23 @@ onUnmounted(() => {
   }
 }
 
-// WP8 / 8.1 3D Turnstile sahnesi
-.wp8-turnstile-stage {
-  perspective: 1100px;
-  perspective-origin: 0% 35%;
-}
-
-.wp8-turnstile-enter-active {
-  transform-origin: left center;
-  transition: transform 0.34s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.26s ease;
-  backface-visibility: hidden;
-}
-
-.wp8-turnstile-leave-active {
-  transform-origin: left center;
-  transition: transform 0.2s cubic-bezier(0.7, 0, 0.9, 0.4), opacity 0.18s ease;
-  backface-visibility: hidden;
-}
-
-.wp8-turnstile-enter-from {
-  opacity: 0;
-  transform: rotateY(-52deg) translate3d(-14px, 0, 0);
-}
-
-.wp8-turnstile-leave-to {
-  opacity: 0;
-  transform: rotateY(46deg) translate3d(10px, 0, 0);
-}
-
-.staff-header,
-.subpage-header {
+.staff-header {
   margin-bottom: 1.45rem;
 }
 
-.subpage-header__row {
-  display: flex;
-  align-items: center;
-  padding: 0.15rem 1.15rem 0.6rem;
+.subpage-header {
+  margin-bottom: 1rem;
 }
 
 .subpage-header__title {
   margin: 0;
-  font-size: clamp(1.38rem, 5.2vw, 1.75rem);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: -0.015em;
+  padding: 0 1.15rem;
+  font-family: 'Segoe UI', 'Selawik', 'Open Sans', sans-serif;
+  font-size: clamp(2.4rem, 10.5vw, 3.3rem);
+  font-weight: 300;
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+  text-transform: lowercase;
   color: var(--text-primary);
 }
 
@@ -1084,6 +1204,50 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.45rem;
+
+  &--full {
+    width: 100%;
+    align-items: stretch;
+  }
+}
+
+.staff-menu-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+
+  .zune-menu-sublink {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+.staff-pin-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  text-transform: lowercase;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+
+  &:hover {
+    border-color: var(--accent-light);
+    color: var(--text-primary);
+  }
+
+  &.is-pinned {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
 }
 
 .zune-menu-link {
@@ -1160,6 +1324,10 @@ onUnmounted(() => {
   padding: 0 1.15rem;
   min-height: 58dvh;
 
+  &--subpage {
+    padding-top: 1rem;
+  }
+
   &--clip {
     overflow-x: hidden;
   }
@@ -1228,46 +1396,5 @@ onUnmounted(() => {
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--text-primary);
-}
-
-.quick-qr-sheet-enter-active,
-.quick-qr-sheet-leave-active {
-  transition: opacity 0.2s ease, transform 0.26s var(--ease-zune);
-}
-
-.quick-qr-sheet-enter-from,
-.quick-qr-sheet-leave-to {
-  opacity: 0;
-  transform: translateY(28px);
-}
-
-.zune-pivot-next-enter-active,
-.zune-pivot-prev-enter-active {
-  transition: transform 0.28s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.22s ease;
-}
-
-.zune-pivot-next-leave-active,
-.zune-pivot-prev-leave-active {
-  transition: transform 0.16s cubic-bezier(0.4, 0, 1, 1), opacity 0.14s ease;
-}
-
-.zune-pivot-next-enter-from {
-  opacity: 0;
-  transform: translate3d(52px, 0, 0);
-}
-
-.zune-pivot-next-leave-to {
-  opacity: 0;
-  transform: translate3d(-28px, 0, 0);
-}
-
-.zune-pivot-prev-enter-from {
-  opacity: 0;
-  transform: translate3d(-52px, 0, 0);
-}
-
-.zune-pivot-prev-leave-to {
-  opacity: 0;
-  transform: translate3d(28px, 0, 0);
 }
 </style>

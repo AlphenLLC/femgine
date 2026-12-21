@@ -99,7 +99,7 @@ onUnmounted(() => {
 
 .zune-panorama__track {
   display: inline-block;
-  transition: transform 0.55s var(--ease-zune);
+  transition: transform 0.44s var(--ease-metro-in);
   will-change: transform;
   white-space: nowrap;
   margin-left: -0.04em;
@@ -113,7 +113,7 @@ onUnmounted(() => {
   font-size: clamp(4.8rem, 25vw, 7.8rem);
   line-height: 0.84;
   letter-spacing: -0.045em;
-  color: rgba(96, 165, 250, 0.24);
+  color: var(--panorama-color);
   padding-right: 0.45rem;
 }
 </style>

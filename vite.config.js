@@ -11,8 +11,9 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'push-sw.js'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'push-sw.js', 'staff-manifest.webmanifest'],
       manifest: {
+        id: basePath,
         name: 'MedAB Companion',
         short_name: 'MedAB',
         description: 'MedAB etkinlik günü eşlik uygulaması',

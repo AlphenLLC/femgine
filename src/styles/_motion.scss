@@ -1,0 +1,357 @@
+// ============================================================================
+// MedAB Companion — Unified Windows Phone 8 / 8.1 Metro Motion System
+// "Fast & Fluid": Turnstile (ileri/geri yönlü), Turnstile Feather (aşamalı),
+// Pivot Differential Slide ve Swivel katman geçişleri
+// ============================================================================
+
+// 1. Turnstile 3D Sahnesi (sol kenar menteşeli sayfa dönüşü)
+.wp-turnstile-stage {
+  perspective: 1200px;
+  perspective-origin: 0% 40%;
+}
+
+// İleri yönlü Turnstile (menüyü açma veya alt sayfaya girme)
+.wp-turnstile-forward-enter-active {
+  transform-origin: left center;
+  transition:
+    transform 0.34s var(--ease-metro-turnstile),
+    opacity 0.24s var(--ease-metro-in);
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.wp-turnstile-forward-leave-active {
+  transform-origin: left center;
+  transition:
+    transform 0.145s var(--ease-metro-out),
+    opacity 0.13s var(--ease-metro-out);
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.wp-turnstile-forward-enter-from {
+  opacity: 0;
+  transform: rotateY(56deg) translate3d(18px, 0, 0);
+}
+
+.wp-turnstile-forward-leave-to {
+  opacity: 0;
+  transform: rotateY(-64deg) translate3d(-12px, 0, 0);
+}
+
+// Geri yönlü Turnstile (geri düğmesiyle ana ekrana dönme veya menüyü kapatma)
+.wp-turnstile-backward-enter-active {
+  transform-origin: left center;
+  transition:
+    transform 0.32s var(--ease-metro-turnstile),
+    opacity 0.22s var(--ease-metro-in);
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.wp-turnstile-backward-leave-active {
+  transform-origin: left center;
+  transition:
+    transform 0.14s var(--ease-metro-out),
+    opacity 0.125s var(--ease-metro-out);
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.wp-turnstile-backward-enter-from {
+  opacity: 0;
+  transform: rotateY(-54deg) translate3d(-16px, 0, 0);
+}
+
+.wp-turnstile-backward-leave-to {
+  opacity: 0;
+  transform: rotateY(58deg) translate3d(16px, 0, 0);
+}
+
+// 2. Turnstile Feather (Windows Phone 8 aşamalı eleman girişi ve çıkışı)
+@keyframes wp-turnstile-hold {
+  0% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes wp-feather-in {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateY(24deg) translate3d(22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes wp-feather-out-forward {
+  from {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-68deg) translate3d(-18px, 0, 0);
+  }
+}
+
+@keyframes wp-feather-out-backward {
+  from {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: perspective(900px) rotateY(62deg) translate3d(18px, 0, 0);
+  }
+}
+
+// Menüden veya alt sayfadan çıkarken tek blok yerine üstten alta hızlı (215ms) kademeli Turnstile Feather çıkışı
+.zune-vertical-menu.wp-turnstile-forward-leave-active,
+.zune-vertical-menu.wp-turnstile-backward-leave-active {
+  transition: none;
+  transform: none !important;
+  animation: wp-turnstile-hold 0.215s linear both;
+}
+
+.zune-vertical-menu.wp-turnstile-forward-leave-active .metro-menu-feather > *,
+.zune-vertical-menu.wp-turnstile-forward-leave-active .zune-rule,
+.zune-vertical-menu.wp-turnstile-forward-leave-active .staff-menu-footer {
+  transform-origin: left center;
+  animation: wp-feather-out-forward 0.115s var(--ease-metro-out) both;
+}
+
+.zune-vertical-menu.wp-turnstile-backward-leave-active .metro-menu-feather > *,
+.zune-vertical-menu.wp-turnstile-backward-leave-active .zune-rule,
+.zune-vertical-menu.wp-turnstile-backward-leave-active .staff-menu-footer {
+  transform-origin: left center;
+  animation: wp-feather-out-backward 0.115s var(--ease-metro-out) both;
+}
+
+@for $i from 1 through 8 {
+  .zune-vertical-menu.wp-turnstile-forward-leave-active .metro-menu-feather > *:nth-child(#{$i}),
+  .zune-vertical-menu.wp-turnstile-backward-leave-active .metro-menu-feather > *:nth-child(#{$i}) {
+    animation-delay: #{($i - 1) * 14}ms;
+  }
+
+  .zune-vertical-menu.wp-turnstile-forward-leave-active .metro-menu-feather--delayed > *:nth-child(#{$i}),
+  .zune-vertical-menu.wp-turnstile-backward-leave-active .metro-menu-feather--delayed > *:nth-child(#{$i}) {
+    animation-delay: #{46 + ($i - 1) * 14}ms;
+  }
+}
+
+.zune-vertical-menu.wp-turnstile-forward-leave-active .zune-rule,
+.zune-vertical-menu.wp-turnstile-backward-leave-active .zune-rule {
+  animation-delay: 40ms;
+}
+
+.zune-vertical-menu.wp-turnstile-forward-leave-active .staff-menu-footer,
+.zune-vertical-menu.wp-turnstile-backward-leave-active .staff-menu-footer {
+  animation-delay: 96ms;
+}
+
+// Windows Phone 8 Continuum: dokunulan öğe diğerleri dışa açılırken bir an son olarak çıkar
+.zune-vertical-menu.wp-turnstile-forward-leave-active .is-launching,
+.zune-vertical-menu.wp-turnstile-backward-leave-active .is-launching {
+  animation-delay: 105ms !important;
+  color: var(--accent-bright) !important;
+
+  strong {
+    color: var(--accent-bright) !important;
+  }
+}
+
+@keyframes wp-pivot-drift-next {
+  from {
+    opacity: 0;
+    transform: translate3d(26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes wp-pivot-drift-prev {
+  from {
+    opacity: 0;
+    transform: translate3d(-26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+// Dikey menü öğeleri & alt sayfa bölümleri için aşamalı 3D Turnstile Feather
+.metro-menu-feather > *,
+.metro-subpage-feather > section > *,
+.metro-subpage-feather > div > * {
+  transform-origin: left center;
+  animation: wp-feather-in 0.34s var(--ease-metro-turnstile) both;
+}
+
+@for $i from 1 through 10 {
+  .metro-menu-feather > *:nth-child(#{$i}),
+  .metro-subpage-feather > section > *:nth-child(#{$i}),
+  .metro-subpage-feather > div > *:nth-child(#{$i}) {
+    animation-delay: #{($i - 1) * 32}ms;
+  }
+}
+
+// İkinci menü grubu ilk grubun ardından akıcı biçimde devam eder
+.metro-menu-feather--delayed > * {
+  animation-delay: 140ms;
+}
+
+@for $i from 1 through 8 {
+  .metro-menu-feather--delayed > *:nth-child(#{$i}) {
+    animation-delay: #{120 + ($i - 1) * 34}ms;
+  }
+}
+
+// 3. Pivot Yatay Kayma + İçerik Aşamalı Paralaksı (Zune HD / WP8 Pivot)
+.metro-pivot-next-enter-active,
+.metro-pivot-prev-enter-active {
+  transition:
+    transform 0.28s var(--ease-metro-in),
+    opacity 0.2s var(--ease-metro-in);
+  will-change: transform, opacity;
+}
+
+.metro-pivot-next-leave-active,
+.metro-pivot-prev-leave-active {
+  transition:
+    transform 0.115s var(--ease-metro-out),
+    opacity 0.1s var(--ease-metro-out);
+  will-change: transform, opacity;
+}
+
+.metro-pivot-next-enter-from {
+  opacity: 0;
+  transform: translate3d(48px, 0, 0);
+}
+
+.metro-pivot-next-leave-to {
+  opacity: 0;
+  transform: translate3d(-24px, 0, 0);
+}
+
+.metro-pivot-prev-enter-from {
+  opacity: 0;
+  transform: translate3d(-48px, 0, 0);
+}
+
+.metro-pivot-prev-leave-to {
+  opacity: 0;
+  transform: translate3d(24px, 0, 0);
+}
+
+// Pivot girişinde içerik bloklarının hafif kademeli oturması (derinlik hissi)
+.metro-pivot-next-enter-active > * {
+  animation: wp-pivot-drift-next 0.3s var(--ease-metro-in) both;
+}
+
+.metro-pivot-prev-enter-active > * {
+  animation: wp-pivot-drift-prev 0.3s var(--ease-metro-in) both;
+}
+
+@for $i from 1 through 6 {
+  .metro-pivot-next-enter-active > *:nth-child(#{$i}),
+  .metro-pivot-prev-enter-active > *:nth-child(#{$i}) {
+    animation-delay: #{($i - 1) * 26}ms;
+  }
+}
+
+// 4. Üst Çekmece (MediaDrawer) — Metro üstten kayma + kademeli içerik
+.metro-drawer-top-enter-active {
+  transition: opacity 0.22s var(--ease-metro-in);
+
+  .zune-drawer {
+    transition: transform 0.26s var(--ease-metro-in);
+  }
+}
+
+.metro-drawer-top-leave-active {
+  transition: opacity 0.13s var(--ease-metro-out);
+
+  .zune-drawer {
+    transition: transform 0.13s var(--ease-metro-out);
+  }
+}
+
+.metro-drawer-top-enter-from,
+.metro-drawer-top-leave-to {
+  opacity: 0;
+
+  .zune-drawer {
+    transform: translate3d(0, -24px, 0);
+  }
+}
+
+// 5. Alt Katman (Hızlı QR Tarayıcı vb.)
+.metro-sheet-bottom-enter-active {
+  transition: opacity 0.22s var(--ease-metro-in);
+
+  .quick-qr-sheet {
+    transition: transform 0.28s var(--ease-metro-in);
+  }
+}
+
+.metro-sheet-bottom-leave-active {
+  transition: opacity 0.13s var(--ease-metro-out);
+
+  .quick-qr-sheet {
+    transition: transform 0.13s var(--ease-metro-out);
+  }
+}
+
+.metro-sheet-bottom-enter-from,
+.metro-sheet-bottom-leave-to {
+  opacity: 0;
+
+  .quick-qr-sheet {
+    transform: translate3d(0, 32px, 0);
+  }
+}
+
+// 6. Tam Ekran Metro Swivel Modal (Yardım Rehberi & QR Onay)
+.metro-swivel-enter-active {
+  transform-origin: center top;
+  transition:
+    transform 0.3s var(--ease-metro-turnstile),
+    opacity 0.22s var(--ease-metro-in);
+}
+
+.metro-swivel-leave-active {
+  transform-origin: center top;
+  transition:
+    transform 0.14s var(--ease-metro-out),
+    opacity 0.12s var(--ease-metro-out);
+}
+
+.metro-swivel-enter-from {
+  opacity: 0;
+  transform: perspective(1000px) rotateX(-12deg) translate3d(0, 20px, 0);
+}
+
+.metro-swivel-leave-to {
+  opacity: 0;
+  transform: perspective(1000px) rotateX(8deg) translate3d(0, 12px, 0);
+}
+
+// Animasyonlar kapatıldığında tüm stagger / delay değerleri de sıfırlanır
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  animation-delay: 0ms !important;
+  transition-delay: 0ms !important;
+}

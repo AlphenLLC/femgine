@@ -359,7 +359,7 @@ onUnmounted(stopCamera)
     </div>
 
     <!-- ZUNE HD KİŞİ DOĞRULAMA & ONAY EKRANI -->
-    <transition name="zune-confirm-anim">
+    <transition :name="ui.enableAnimations ? 'metro-swivel' : ''">
       <div
         v-if="pendingConfirm"
         class="zune-confirm-overlay"
@@ -372,7 +372,7 @@ onUnmounted(stopCamera)
             {{ pendingConfirm.mode === 'checkin' ? 'giriş onayı' : 'yemek onayı' }}
           </div>
 
-          <div class="zune-confirm__content">
+          <div class="zune-confirm__content metro-menu-feather">
             <div class="zune-confirm__kicker">
               <span class="zune-live-sq" />
               <span>{{ pendingConfirm.mode === 'checkin' ? 'kapı girişi doğrulama' : 'yemek kuponu doğrulama' }}</span>
@@ -582,7 +582,7 @@ onUnmounted(stopCamera)
   inset: 0;
   z-index: 95;
   background:
-    radial-gradient(560px circle at 20% 24%, rgba(29, 111, 232, 0.26), transparent 64%),
+    radial-gradient(560px circle at 20% 24%, var(--accent-glow), transparent 64%),
     #000000;
   display: flex;
   flex-direction: column;
@@ -607,7 +607,7 @@ onUnmounted(stopCamera)
   font-size: clamp(4.2rem, 21vw, 7rem);
   line-height: 0.84;
   letter-spacing: -0.045em;
-  color: rgba(96, 165, 250, 0.22);
+  color: var(--panorama-color);
   white-space: nowrap;
   margin-left: -0.05em;
   pointer-events: none;

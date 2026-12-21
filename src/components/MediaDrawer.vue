@@ -16,14 +16,14 @@ function jumpToProgram() {
 </script>
 
 <template>
-  <transition name="drawer-drop">
+  <transition :name="ui.enableAnimations ? 'metro-drawer-top' : ''">
     <div
       v-if="ui.isMediaDrawerOpen"
       class="zune-drawer-backdrop"
       @click.self="ui.toggleMediaDrawer(false)"
     >
       <section class="zune-drawer" role="region" aria-label="Canlı oturum akışı">
-        <div class="zune-drawer__inner">
+        <div class="zune-drawer__inner metro-menu-feather">
           <div v-if="program.liveSlot" class="zune-drawer__now">
             <div class="zune-drawer__meta">
               <span class="zune-tag zune-tag--live">
@@ -138,15 +138,5 @@ function jumpToProgram() {
   display: flex;
   gap: 1.35rem;
   flex-wrap: wrap;
-}
-
-.drawer-drop-enter-active,
-.drawer-drop-leave-active {
-  transition: opacity 0.18s var(--ease-zune);
-}
-
-.drawer-drop-enter-from,
-.drawer-drop-leave-to {
-  opacity: 0;
 }
 </style>

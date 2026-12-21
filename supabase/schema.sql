@@ -1038,3 +1038,170 @@ create policy "staff_push_subscriptions_self_delete"
   for delete
   to authenticated
   using ((select private.is_staff()) and user_id = (select auth.uid()));
+
+
+-- ----------------------------------------------------------------------------
+-- 8. ATOMİK MODÜL AÇ/KAPAT & SON DEĞİŞİKLİK KAYDI RPC
+-- ----------------------------------------------------------------------------
+create or replace function public.set_event_module_enabled(
+  p_event_id uuid,
+  p_module_key text,
+  p_enabled boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_event public.events%rowtype;
+  v_current text[];
+  v_next text[];
+  v_key text := trim(coalesce(p_module_key, ''));
+  v_actor_id uuid := (select auth.uid());
+  v_actor_name text;
+  v_now timestamptz := now();
+begin
+  if not (select private.is_staff()) then
+    raise exception 'Bu işlem yalnızca görevlilere açıktır.';
+  end if;
+
+  if v_key = '' or v_key = 'ayarlar' then
+    raise exception 'Geçersiz modül anahtarı.';
+  end if;
+
+  select * into v_event
+  from public.events
+  where id = p_event_id
+  for update;
+
+  if not found then
+    raise exception 'Etkinlik bulunamadı.';
+  end if;
+
+  select coalesce(array_agg(val), array[]::text[])
+  into v_current
+  from jsonb_array_elements_text(coalesce(v_event.enabled_modules, '[]'::jsonb)) as t(val);
+
+  if p_enabled then
+    if not (v_key = any(v_current)) then
+      v_next := array_append(v_current, v_key);
+    else
+      v_next := v_current;
+    end if;
+  else
+    v_next := array_remove(v_current, v_key);
+  end if;
+
+  update public.events
+  set enabled_modules = to_jsonb(coalesce(v_next, array[]::text[]))
+  where id = v_event.id
+  returning * into v_event;
+
+  select coalesce(
+    sp.full_name,
+    (select auth.jwt()) ->> 'email',
+    'Görevli'
+  )
+  into v_actor_name
+  from public.staff_profiles sp
+  where sp.user_id = v_actor_id;
+
+  if v_actor_name is null then
+    v_actor_name := coalesce((select auth.jwt()) ->> 'email', 'Görevli');
+  end if;
+
+  insert into public.audit_logs (event_id, actor_id, action, target_token, result, created_at)
+  values (
+    v_event.id,
+    v_actor_id,
+    'toggle_module',
+    v_key,
+    case when p_enabled then 'enabled' else 'disabled' end,
+    v_now
+  );
+
+  return jsonb_build_object(
+    'id', v_event.id,
+    'slug', v_event.slug,
+    'title', v_event.title,
+    'starts_at', v_event.starts_at,
+    'venue', v_event.venue,
+    'is_active', v_event.is_active,
+    'enabled_modules', v_event.enabled_modules,
+    'pulse_config', v_event.pulse_config,
+    'last_change', jsonb_build_object(
+      'module_key', v_key,
+      'enabled', p_enabled,
+      'actor_name', v_actor_name,
+      'created_at', v_now
+    )
+  );
+end;
+$$;
+
+revoke all on function public.set_event_module_enabled(uuid, text, boolean) from public;
+grant execute on function public.set_event_module_enabled(uuid, text, boolean) to authenticated;
+
+create or replace function public.get_module_audit_summary(p_event_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_latest jsonb;
+  v_by_module jsonb;
+begin
+  if not (select private.is_staff()) then
+    raise exception 'Bu işlem yalnızca görevlilere açıktır.';
+  end if;
+
+  select jsonb_build_object(
+    'module_key', al.target_token,
+    'enabled', (al.result = 'enabled'),
+    'actor_name', coalesce(sp.full_name, 'Görevli'),
+    'created_at', al.created_at
+  )
+  into v_latest
+  from public.audit_logs al
+  left join public.staff_profiles sp on sp.user_id = al.actor_id
+  where al.event_id = p_event_id
+    and al.action = 'toggle_module'
+  order by al.created_at desc
+  limit 1;
+
+  select coalesce(
+    jsonb_object_agg(
+      sub.target_token,
+      jsonb_build_object(
+        'enabled', (sub.result = 'enabled'),
+        'actor_name', sub.actor_name,
+        'created_at', sub.created_at
+      )
+    ),
+    '{}'::jsonb
+  )
+  into v_by_module
+  from (
+    select distinct on (al.target_token)
+      al.target_token,
+      al.result,
+      coalesce(sp.full_name, 'Görevli') as actor_name,
+      al.created_at
+    from public.audit_logs al
+    left join public.staff_profiles sp on sp.user_id = al.actor_id
+    where al.event_id = p_event_id
+      and al.action = 'toggle_module'
+    order by al.target_token, al.created_at desc
+  ) sub;
+
+  return jsonb_build_object(
+    'latest', v_latest,
+    'by_module', coalesce(v_by_module, '{}'::jsonb)
+  );
+end;
+$$;
+
+revoke all on function public.get_module_audit_summary(uuid) from public;
+grant execute on function public.get_module_audit_summary(uuid) to authenticated;

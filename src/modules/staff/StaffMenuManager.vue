@@ -1,12 +1,13 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
+import { fetchModuleAuditSummary } from '@/services/programService'
 
 const program = useProgramStore()
 const ui = useUiStore()
-const { t, locale } = useI18n()
+const { t, locale, dateLocale } = useI18n()
 
 const TOP_MODULES = computed(() => [
   {
@@ -48,20 +49,85 @@ const MENU_MODULES = computed(() => [
     desc: locale.value === 'en' ? 'Session ratings, pulse questions, and certificate status.' : 'oturum sonu puanlama ve sertifika durumu'
   }
 ])
+
 const savingKey = ref(null)
+const latestChange = ref(null)
+const auditByModule = ref({})
+
+function moduleLabel(key) {
+  const k = `pivot.${key}`
+  const val = t(k)
+  return val === k ? key : val
+}
+
+function formatTime(iso) {
+  if (!iso) return ''
+  try {
+    return new Date(iso).toLocaleTimeString(dateLocale.value, {
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  } catch {
+    return ''
+  }
+}
+
+function formatAuditEntry(entry) {
+  if (!entry?.actor_name) return ''
+  return t('staff.menusBy', {
+    actor: entry.actor_name,
+    action: entry.enabled ? t('staff.menusOpened') : t('staff.menusClosed'),
+    time: formatTime(entry.created_at)
+  })
+}
+
+async function loadAudit() {
+  try {
+    const summary = await fetchModuleAuditSummary(program.event?.id)
+    latestChange.value = summary.latest
+    auditByModule.value = summary.by_module || {}
+  } catch {
+    // ignore audit fetch errors
+  }
+}
+
+onMounted(async () => {
+  // Açılışta her zaman sunucudaki güncel enabled_modules ve son düzenleyen bilgisini çek
+  await program.loadProgram({ silent: true }).catch(() => {})
+  await loadAudit()
+})
+
+// Başka bir görevli menü değiştirdiğinde son düzenleyen bilgisi de canlı yenilensin
+watch(
+  () => program.lastUpdatedAt,
+  () => {
+    loadAudit()
+  }
+)
 
 async function toggleModule(key) {
   if (savingKey.value) return
   savingKey.value = key
 
-  const current = [...program.enabledModules]
-  const exists = current.includes(key)
-  const next = exists ? current.filter((k) => k !== key) : [...current, key]
+  const wasEnabled = program.isModuleEnabled(key)
+  const nextEnabled = !wasEnabled
 
   try {
-    await program.saveEnabledModules(next)
+    const updated = await program.setModuleEnabled(key, nextEnabled)
+    if (updated?.last_change) {
+      latestChange.value = updated.last_change
+      auditByModule.value = {
+        ...auditByModule.value,
+        [key]: {
+          enabled: updated.last_change.enabled,
+          actor_name: updated.last_change.actor_name,
+          created_at: updated.last_change.created_at
+        }
+      }
+    }
+    const label = moduleLabel(key)
     ui.showToast(
-      exists ? `"${key}" katılımcı ekranından gizlendi` : `"${key}" katılımcı ekranında açıldı`,
+      wasEnabled ? `"${label}" katılımcı ekranından gizlendi` : `"${label}" katılımcı ekranında açıldı`,
       'success',
       2400
     )
@@ -79,6 +145,14 @@ async function toggleModule(key) {
       {{ t('staff.menusIntro') }}
     </p>
 
+    <!-- Son değişiklik özeti (kimin hangi sekmeyi açıp kapattığı) -->
+    <div v-if="latestChange" class="zune-note staff-menus__last">
+      <strong>{{ t('staff.menusLastChange') }}</strong>
+      <span>
+        {{ moduleLabel(latestChange.module_key) }} · {{ formatAuditEntry(latestChange) }}
+      </span>
+    </div>
+
     <div class="menu-section">
       <h3 class="zune-subhead">{{ t('staff.menusTop') }}</h3>
       <div class="menu-rows">
@@ -93,6 +167,9 @@ async function toggleModule(key) {
           <span>
             <strong>{{ mod.label }}</strong>
             <small>{{ mod.desc }}</small>
+            <small v-if="auditByModule[mod.key]" class="menu-audit-line zune-num">
+              {{ formatAuditEntry(auditByModule[mod.key]) }}
+            </small>
           </span>
           <span
             class="zune-switch"
@@ -120,6 +197,9 @@ async function toggleModule(key) {
           <span>
             <strong>{{ mod.label }}</strong>
             <small>{{ mod.desc }}</small>
+            <small v-if="auditByModule[mod.key]" class="menu-audit-line zune-num">
+              {{ formatAuditEntry(auditByModule[mod.key]) }}
+            </small>
           </span>
           <span
             class="zune-switch"
@@ -153,6 +233,10 @@ async function toggleModule(key) {
   margin: 0;
   font-size: 0.92rem;
   color: var(--text-body);
+}
+
+.staff-menus__last {
+  font-size: 0.84rem;
 }
 
 .menu-section {
@@ -196,6 +280,12 @@ async function toggleModule(key) {
     cursor: default;
     opacity: 0.72;
   }
+}
+
+.menu-audit-line {
+  margin-top: 0.22rem;
+  font-size: 0.75rem !important;
+  color: var(--accent-light) !important;
 }
 
 .zune-switch {
