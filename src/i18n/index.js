@@ -548,21 +548,26 @@ export const MESSAGES = {
     "ping.toastAcked": "{name}: geliyorum",
     "ping.toastSendErr": "ping gönderilemedi",
 
-    // Android & iOS Ana Ekrana Ekle
+    // Android & iOS Ana Ekrana Ekle (Windows 8 / IE10 bildirim çubuğu dili)
     "a2hs.title": "ana ekrana ekle",
-    "a2hs.desc":
-      "İsterseniz uygulamayı ana ekranınıza ekleyip tek dokunuşla tam ekran açabilirsiniz.",
-    "a2hs.staffDesc":
-      "Kilit ekranına bildirim düşmesi ve hızlı erişim için uygulamayı ana ekranınıza ekleyebilirsiniz.",
+    "a2hs.iePrompt":
+      "MedAB Companion ana ekranınızda değil. Ana ekrana eklemek ister misiniz?",
+    "a2hs.ieStaffPrompt":
+      "MedAB Staff ana ekranınızda değil. Bildirimler için ana ekrana eklemek ister misiniz?",
+    "a2hs.ieIosPrompt":
+      "MedAB Companion ana ekranınızda değil. Eklemek için Paylaş'a, ardından Ana Ekrana Ekle'ye dokunun.",
+    "a2hs.ieStaffIosPrompt":
+      "MedAB Staff ana ekranınızda değil. Bildirimler için Paylaş'a, ardından Ana Ekrana Ekle'ye dokunun.",
+    "a2hs.notNow": "daha sonra",
     "a2hs.installBtn": "ana ekrana ekle",
     "a2hs.alreadyInstalled": "ana ekranda yüklü",
     "a2hs.manualBrowserHint":
-      'Tarayıcı menüsünden (⋮ veya Paylaş) "Ana ekrana ekle" seçeneğini kullanabilirsiniz.',
+      'Tarayıcı menüsünden (⋮ veya Paylaş) "Ana ekrana ekle" seçeneğini kullanın.',
     "a2hs.toastInstalled": "uygulama ana ekrana eklendi",
     "a2hs.openInSafari":
-      "Ana ekrana eklemek için bu sayfayı Safari tarayıcısı ile açın.",
-    "a2hs.step1": "Safari alt çubuğundaki Paylaş simgesine dokunun.",
-    "a2hs.step2": 'Listeden "Ana Ekrana Ekle" seçeneğine dokunup Ekle deyin.',
+      "Ana ekrana eklemek için bu sayfayı Safari'de açın.",
+    "a2hs.step1": "Safari araç çubuğundaki Paylaş simgesine dokunun.",
+    "a2hs.step2": "Ana Ekrana Ekle'yi seçin ve Ekle'ye dokunun.",
 
     // Genel toastlar
     "toast.synced": "{n} bekleyen işlem gönderildi.",
@@ -1121,21 +1126,26 @@ export const MESSAGES = {
     "ping.toastAcked": "{name}: on my way",
     "ping.toastSendErr": "could not send ping",
 
-    // Android & iOS Add to Home Screen
+    // Android & iOS Add to Home Screen (Windows 8 / IE10 notification bar voice)
     "a2hs.title": "add to home screen",
-    "a2hs.desc":
-      "Optionally add this app to your home screen for one-tap full-screen access.",
-    "a2hs.staffDesc":
-      "Add this app to your home screen for quick access and background push notifications.",
+    "a2hs.iePrompt":
+      "MedAB Companion is not on your home screen. Would you like to add it?",
+    "a2hs.ieStaffPrompt":
+      "MedAB Staff is not on your home screen. Would you like to add it for notifications?",
+    "a2hs.ieIosPrompt":
+      "MedAB Companion is not on your home screen. Tap Share, then tap Add to Home Screen.",
+    "a2hs.ieStaffIosPrompt":
+      "MedAB Staff is not on your home screen. For notifications, tap Share, then tap Add to Home Screen.",
+    "a2hs.notNow": "not now",
     "a2hs.installBtn": "add to home screen",
     "a2hs.alreadyInstalled": "installed on home screen",
     "a2hs.manualBrowserHint":
-      'Open your browser menu (⋮ or Share) and choose "Add to Home Screen".',
+      'Open your browser menu (⋮ or Share) and select "Add to Home Screen".',
     "a2hs.toastInstalled": "app added to home screen",
     "a2hs.openInSafari":
-      "Open this page in Safari to add it to your Home Screen.",
+      "Open this page in Safari to add it to your home screen.",
     "a2hs.step1": "Tap the Share icon in the Safari toolbar.",
-    "a2hs.step2": 'Choose "Add to Home Screen" and tap Add.',
+    "a2hs.step2": "Select Add to Home Screen, then tap Add.",
 
     // Common toasts
     "toast.synced": "{n} pending actions synced.",

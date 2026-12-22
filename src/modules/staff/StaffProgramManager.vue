@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import {
   createProgramSlot,
   updateProgramSlot,
@@ -18,6 +18,7 @@ const { t } = useI18n()
 const busyId = ref(null)
 const editingId = ref(null)
 const formOpen = ref(false)
+const formEl = ref(null)
 const confirmDeleteId = ref(null)
 const savingTimeCfg = ref(false)
 
@@ -93,6 +94,17 @@ function resetForm() {
   }
 }
 
+async function scrollToForm() {
+  await nextTick()
+  const el = formEl.value
+  if (el && typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({
+      behavior: ui.enableAnimations ? 'smooth' : 'auto',
+      block: 'start'
+    })
+  }
+}
+
 function openCreateForm() {
   editingId.value = null
   form.value = {
@@ -103,6 +115,7 @@ function openCreateForm() {
     status: 'upcoming'
   }
   formOpen.value = true
+  scrollToForm()
 }
 
 function startEdit(slot) {
@@ -115,6 +128,7 @@ function startEdit(slot) {
     status: slot.status
   }
   formOpen.value = true
+  scrollToForm()
 }
 
 async function handleSaveSlot() {
@@ -302,7 +316,7 @@ async function handleDelete(slot) {
       </button>
     </div>
 
-    <form v-if="formOpen" class="slot-form" @submit.prevent="handleSaveSlot">
+    <form v-if="formOpen" ref="formEl" class="slot-form" @submit.prevent="handleSaveSlot">
       <div class="slot-form__head">
         <span class="zune-label">{{ editingId ? t('staff.editSlot') : t('staff.addSlot') }}</span>
         <button
@@ -571,6 +585,7 @@ async function handleDelete(slot) {
 .slot-form {
   padding: 0.95rem 0 1.15rem;
   border-bottom: 1px solid var(--hairline);
+  scroll-margin-top: 72px;
 }
 
 .slot-form__head {
