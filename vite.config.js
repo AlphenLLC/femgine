@@ -4,14 +4,25 @@ import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const basePath = process.env.VITE_BASE_PATH || '/'
+const defaultOrigin =
+  basePath === '/'
+    ? (process.env.VITE_COMP_ORIGIN || 'https://comp.imumedab.com').replace(/\/+$/, '')
+    : 'https://alphenllc.github.io'
+const ogImageUrl = `${(process.env.VITE_SITE_ORIGIN || defaultOrigin).replace(/\/+$/, '')}${basePath}og-preview.png`
 
 export default defineConfig({
   base: basePath,
   plugins: [
     vue(),
+    {
+      name: 'inject-og-image-url',
+      transformIndexHtml(html) {
+        return html.replaceAll('__OG_IMAGE_URL__', ogImageUrl)
+      }
+    },
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'push-sw.js', 'staff-manifest.webmanifest'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'og-preview.png', 'push-sw.js', 'staff-manifest.webmanifest'],
       manifest: {
         id: basePath,
         name: 'MedAB Companion',

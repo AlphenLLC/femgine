@@ -2,6 +2,8 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import {
   fetchQuestions,
+  fetchMyQuestions,
+  deleteMyQuestion,
   submitQuestion,
   upvoteQuestion,
   subscribeQuestions
@@ -21,12 +23,16 @@ const ui = useUiStore()
 const { t } = useI18n()
 
 const questions = ref([])
+const myQuestions = ref([])
 const loading = ref(false)
 const submitting = ref(false)
-const sortBy = ref('popular')
+const sortBy = ref('popular') // 'popular' | 'newest' | 'mine'
 const bodyInput = ref('')
 const isAnonymous = ref(true)
 const upvotedIds = ref(loadUpvoted())
+const votingMsgId = ref(null)
+const confirmDeleteId = ref(null)
+const deletingId = ref(null)
 
 let unsubscribe = null
 
@@ -38,16 +44,30 @@ function loadUpvoted() {
   }
 }
 
-function markUpvoted(id) {
-  if (!upvotedIds.value.includes(id)) {
-    upvotedIds.value = [...upvotedIds.value, id]
-    try {
-      localStorage.setItem(UPVOTED_KEY, JSON.stringify(upvotedIds.value))
-    } catch {
-      // ignore
-    }
+function persistUpvoted(next) {
+  upvotedIds.value = next
+  try {
+    localStorage.setItem(UPVOTED_KEY, JSON.stringify(next))
+  } catch {
+    // ignore
   }
 }
+
+function markUpvoted(id) {
+  if (!upvotedIds.value.includes(id)) {
+    persistUpvoted([...upvotedIds.value, id])
+  }
+}
+
+function unmarkUpvoted(id) {
+  if (upvotedIds.value.includes(id)) {
+    persistUpvoted(upvotedIds.value.filter((item) => item !== id))
+  }
+}
+
+const currentToken = computed(
+  () => session.registration?.checkin_token || session.attendeeToken || ''
+)
 
 const sortedQuestions = computed(() => {
   const copy = [...questions.value]
@@ -59,15 +79,62 @@ const sortedQuestions = computed(() => {
   )
 })
 
+const activeCount = computed(() =>
+  sortBy.value === 'mine' ? myQuestions.value.length : sortedQuestions.value.length
+)
+
+function myStatusLabel(status) {
+  if (status === 'pending') return t('qa.statusPending')
+  if (status === 'approved') return t('qa.statusApproved')
+  if (status === 'answered') return t('qa.answered')
+  if (status === 'hidden') return t('qa.statusHidden')
+  return status
+}
+
+function myStatusClass(status) {
+  if (status === 'pending') return 'zune-tag--warn'
+  if (status === 'approved' || status === 'answered') return 'zune-tag--ok'
+  return ''
+}
+
 async function load({ silent = false } = {}) {
   if (!session.isAttendeeVerified) return
   if (!silent) loading.value = true
   try {
-    questions.value = await fetchQuestions(program.event?.id)
+    const [all, mine] = await Promise.all([
+      fetchQuestions(program.event?.id),
+      fetchMyQuestions(program.event?.id, currentToken.value).catch(() => myQuestions.value)
+    ])
+    questions.value = all
+    myQuestions.value = mine
   } catch {
     if (!silent) ui.showToast('sorular yüklenemedi', 'warn')
   } finally {
     if (!silent) loading.value = false
+  }
+}
+
+async function handleDeleteMine(msg) {
+  if (confirmDeleteId.value !== msg.id) {
+    confirmDeleteId.value = msg.id
+    return
+  }
+
+  deletingId.value = msg.id
+  try {
+    const res = await deleteMyQuestion(msg.id, currentToken.value)
+    if (res?.ok === false) {
+      ui.showToast(res.message || t('qa.deleteErr'), 'warn')
+    } else {
+      confirmDeleteId.value = null
+      myQuestions.value = myQuestions.value.filter((q) => q.id !== msg.id)
+      questions.value = questions.value.filter((q) => q.id !== msg.id)
+      ui.showToast(t('qa.toastDeleted'), 'info')
+    }
+  } catch (err) {
+    ui.showToast(err?.message || t('qa.deleteErr'), 'error')
+  } finally {
+    deletingId.value = null
   }
 }
 
@@ -82,18 +149,22 @@ async function handleSubmit() {
     return
   }
 
-  const authorLabel = isAnonymous.value
-    ? 'Anonim'
-    : session.registration?.full_name || 'Katılımcı'
+  const senderName = session.registration?.full_name || 'Katılımcı'
+  const senderToken = session.registration?.checkin_token || session.attendeeToken || ''
+  const authorLabel = isAnonymous.value ? 'Anonim' : senderName
+  const payload = {
+    eventId: program.event?.id,
+    body: clean,
+    authorLabel,
+    isAnonymous: isAnonymous.value,
+    senderToken,
+    senderName
+  }
 
   submitting.value = true
 
   if (!queue.isOnline) {
-    queue.enqueue('qa_submit', `Soru: ${clean.slice(0, 36)}`, {
-      eventId: program.event?.id,
-      body: clean,
-      authorLabel
-    })
+    queue.enqueue('qa_submit', `Soru: ${clean.slice(0, 36)}`, payload)
     bodyInput.value = ''
     submitting.value = false
     ui.showToast('çevrimdışı mod: sorunuz kuyruğa alındı', 'warn')
@@ -101,18 +172,14 @@ async function handleSubmit() {
   }
 
   try {
-    await submitQuestion(program.event?.id, { body: clean, authorLabel })
+    await submitQuestion(program.event?.id, payload)
     bodyInput.value = ''
     ui.showToast('Sorunuz iletildi. Görevli onayından sonra listede görünecektir.', 'success')
     await load({ silent: true })
   } catch (err) {
     const isNetworkErr = !navigator.onLine || /network|fetch|timeout/i.test(err?.message || '')
     if (isNetworkErr) {
-      queue.enqueue('qa_submit', `Soru: ${clean.slice(0, 36)}`, {
-        eventId: program.event?.id,
-        body: clean,
-        authorLabel
-      })
+      queue.enqueue('qa_submit', `Soru: ${clean.slice(0, 36)}`, payload)
       bodyInput.value = ''
       ui.showToast('Bağlantı yok: Sorunuz kuyruğa alındı, bağlantı gelince gönderilecek.', 'warn')
     } else {
@@ -128,35 +195,60 @@ async function handleUpvote(msg) {
     ui.showToast('oy vermek için önce yaka kartı kodunuzla giriş yapın', 'warn')
     return
   }
-  if (upvotedIds.value.includes(msg.id)) {
-    ui.showToast('bu soruyu zaten desteklediniz', 'info', 2000)
-    return
-  }
+  if (votingMsgId.value === msg.id) return
 
   const voterToken = session.effectiveVoterToken
+  const alreadyVoted = upvotedIds.value.includes(msg.id)
 
   if (!queue.isOnline) {
-    queue.enqueue('qa_upvote', 'Soru oyu', { messageId: msg.id, voterToken })
-    msg.vote_count += 1
-    markUpvoted(msg.id)
-    ui.showToast('oy çevrimdışı kuyruğa eklendi', 'warn', 2200)
+    queue.enqueue('qa_upvote', alreadyVoted ? 'Soru oyu geri alma' : 'Soru oyu', {
+      messageId: msg.id,
+      voterToken
+    })
+    if (alreadyVoted) {
+      msg.vote_count = Math.max(0, (Number(msg.vote_count) || 0) - 1)
+      unmarkUpvoted(msg.id)
+      ui.showToast(t('qa.toastVoteRemovedQueued'), 'warn', 2200)
+    } else {
+      msg.vote_count = (Number(msg.vote_count) || 0) + 1
+      markUpvoted(msg.id)
+      ui.showToast(t('qa.toastVoteQueued'), 'warn', 2200)
+    }
     return
   }
 
+  votingMsgId.value = msg.id
   try {
     const res = await upvoteQuestion(msg.id, voterToken)
     if (res?.ok) {
-      markUpvoted(msg.id)
-      msg.vote_count = res.message_row?.vote_count ?? msg.vote_count + 1
+      if (res.status === 'removed') {
+        unmarkUpvoted(msg.id)
+        msg.vote_count =
+          res.message_row?.vote_count ?? Math.max(0, (Number(msg.vote_count) || 0) - 1)
+        ui.showToast(t('qa.toastVoteRemoved'), 'info', 1800)
+      } else {
+        markUpvoted(msg.id)
+        msg.vote_count = res.message_row?.vote_count ?? (Number(msg.vote_count) || 0) + 1
+      }
     } else {
-      if (res?.status === 'already_voted') markUpvoted(msg.id)
       ui.showToast(res?.message || 'oy kaydedilemedi', 'warn')
     }
   } catch {
-    queue.enqueue('qa_upvote', 'Soru oyu', { messageId: msg.id, voterToken })
-    msg.vote_count += 1
-    markUpvoted(msg.id)
-    ui.showToast('bağlantı kesik: oy kuyruğa eklendi', 'warn')
+    queue.enqueue('qa_upvote', alreadyVoted ? 'Soru oyu geri alma' : 'Soru oyu', {
+      messageId: msg.id,
+      voterToken
+    })
+    if (alreadyVoted) {
+      msg.vote_count = Math.max(0, (Number(msg.vote_count) || 0) - 1)
+      unmarkUpvoted(msg.id)
+      ui.showToast(t('qa.toastVoteRemovedQueued'), 'warn', 2200)
+    } else {
+      msg.vote_count = (Number(msg.vote_count) || 0) + 1
+      markUpvoted(msg.id)
+      ui.showToast(t('qa.toastVoteQueued'), 'warn', 2200)
+    }
+  } finally {
+    votingMsgId.value = null
   }
 }
 
@@ -177,6 +269,7 @@ watch(
       startSubscription()
     } else {
       questions.value = []
+      myQuestions.value = []
       if (unsubscribe) {
         unsubscribe()
         unsubscribe = null
@@ -184,6 +277,12 @@ watch(
     }
   }
 )
+
+watch(currentToken, (nextToken, prevToken) => {
+  if (nextToken && nextToken !== prevToken && session.isAttendeeVerified) {
+    load({ silent: true })
+  }
+})
 
 onMounted(async () => {
   if (session.isAttendeeVerified) {
@@ -216,6 +315,8 @@ onUnmounted(() => {
     </div>
 
     <template v-else>
+    <p class="qa-intro">{{ t('qa.intro') }}</p>
+
     <form class="qa-form" @submit.prevent="handleSubmit">
       <textarea
         v-model="bodyInput"
@@ -267,42 +368,112 @@ onUnmounted(() => {
         >
           {{ t('qa.newest') }}
         </button>
-      </div>
-      <span class="zune-label zune-num">{{ t('qa.count', { n: sortedQuestions.length }) }}</span>
-    </div>
-
-    <div v-if="loading && sortedQuestions.length === 0" class="zune-empty">
-      <strong>{{ t('qa.loading') }}</strong>
-    </div>
-
-    <div v-else-if="sortedQuestions.length === 0" class="zune-empty">
-      <strong>{{ t('qa.emptyTitle') }}</strong>
-      {{ t('qa.emptyDesc') }}
-    </div>
-
-    <div v-else class="qa-list">
-      <article v-for="msg in sortedQuestions" :key="msg.id" class="qa-row">
         <button
           type="button"
-          class="qa-vote"
-          :class="{ 'is-voted': upvotedIds.includes(msg.id) }"
-          @click="handleUpvote(msg)"
+          class="zune-tab zune-num"
+          :class="{ 'is-active': sortBy === 'mine' }"
+          @click="sortBy = 'mine'"
         >
-          <span class="qa-vote__num zune-num">{{ msg.vote_count }}</span>
-          <span class="qa-vote__lbl">{{ t('qa.voteUnit') }}</span>
+          {{ t('qa.mine', { n: myQuestions.length }) }}
         </button>
-
-        <div class="qa-row__body">
-          <p class="qa-row__text">{{ msg.body }}</p>
-          <div class="qa-row__meta">
-            <span>{{ msg.author_label || 'Anonim' }}</span>
-            <span v-if="msg.status === 'answered'" class="zune-tag zune-tag--ok">
-              {{ t('qa.answered') }}
-            </span>
-          </div>
-        </div>
-      </article>
+      </div>
+      <span class="zune-label zune-num">{{ t('qa.count', { n: activeCount }) }}</span>
     </div>
+
+    <!-- Kendi Sorduğum Sorular (Onay Bekleyenler Dahil + Silme) -->
+    <template v-if="sortBy === 'mine'">
+      <div v-if="loading && myQuestions.length === 0" class="zune-empty">
+        <strong>{{ t('qa.loading') }}</strong>
+      </div>
+
+      <div v-else-if="myQuestions.length === 0" class="zune-empty">
+        <strong>{{ t('qa.mineEmptyTitle') }}</strong>
+        {{ t('qa.mineEmptyDesc') }}
+      </div>
+
+      <div v-else class="qa-list">
+        <article v-for="msg in myQuestions" :key="msg.id" class="my-qa-row">
+          <div class="my-qa-row__top">
+            <div class="my-qa-row__tags">
+              <span class="zune-tag" :class="myStatusClass(msg.status)">
+                {{ myStatusLabel(msg.status) }}
+              </span>
+              <span v-if="msg.is_anonymous" class="zune-tag">
+                {{ t('qa.anonTag') }}
+              </span>
+              <span v-if="msg.status === 'approved' || msg.status === 'answered'" class="zune-label zune-num">
+                {{ msg.vote_count }} {{ t('qa.voteUnit') }}
+              </span>
+            </div>
+
+            <div class="my-qa-row__actions">
+              <button
+                type="button"
+                class="zune-action zune-action--danger"
+                :disabled="deletingId === msg.id"
+                @click="handleDeleteMine(msg)"
+              >
+                {{
+                  deletingId === msg.id
+                    ? '...'
+                    : confirmDeleteId === msg.id
+                      ? t('common.confirmDelete')
+                      : t('common.delete')
+                }}
+              </button>
+              <button
+                v-if="confirmDeleteId === msg.id"
+                type="button"
+                class="zune-action zune-action--muted"
+                @click="confirmDeleteId = null"
+              >
+                {{ t('common.cancel') }}
+              </button>
+            </div>
+          </div>
+
+          <p class="qa-row__text">{{ msg.body }}</p>
+        </article>
+      </div>
+    </template>
+
+    <!-- Tüm Onaylı Sorular (Popüler / En Yeni) -->
+    <template v-else>
+      <div v-if="loading && sortedQuestions.length === 0" class="zune-empty">
+        <strong>{{ t('qa.loading') }}</strong>
+      </div>
+
+      <div v-else-if="sortedQuestions.length === 0" class="zune-empty">
+        <strong>{{ t('qa.emptyTitle') }}</strong>
+        {{ t('qa.emptyDesc') }}
+      </div>
+
+      <div v-else class="qa-list">
+        <article v-for="msg in sortedQuestions" :key="msg.id" class="qa-row">
+          <button
+            type="button"
+            class="qa-vote"
+            :class="{ 'is-voted': upvotedIds.includes(msg.id) }"
+            :aria-pressed="upvotedIds.includes(msg.id)"
+            :disabled="votingMsgId === msg.id"
+            @click="handleUpvote(msg)"
+          >
+            <span class="qa-vote__num zune-num">{{ msg.vote_count }}</span>
+            <span class="qa-vote__lbl">{{ t('qa.voteUnit') }}</span>
+          </button>
+
+          <div class="qa-row__body">
+            <p class="qa-row__text">{{ msg.body }}</p>
+            <div class="qa-row__meta">
+              <span>{{ msg.author_label || 'Anonim' }}</span>
+              <span v-if="msg.status === 'answered'" class="zune-tag zune-tag--ok">
+                {{ t('qa.answered') }}
+              </span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </template>
     </template>
   </section>
 </template>
@@ -312,6 +483,13 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.qa-intro {
+  margin: 0 0 0.25rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
 .qa-form {
@@ -326,6 +504,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
 .qa-form__right {
@@ -387,6 +566,30 @@ onUnmounted(() => {
   gap: 0.9rem;
   font-size: 0.82rem;
   color: var(--text-secondary);
+}
+
+.my-qa-row {
+  padding: 0.95rem 0;
+  border-bottom: 1px solid var(--hairline-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.my-qa-row__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.my-qa-row__tags,
+.my-qa-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
 .zune-gate {

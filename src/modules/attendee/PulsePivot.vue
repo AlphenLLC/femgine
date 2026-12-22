@@ -4,6 +4,7 @@ import {
   submitPulseRating,
   fetchPulseQuestions,
   submitPulseAnswer,
+  submitEventFeedback,
   subscribePulseQuestions
 } from '@/services/supportService'
 import { useProgramStore } from '@/stores/programStore'
@@ -14,6 +15,7 @@ import { useI18n } from '@/i18n'
 
 const PULSE_STORAGE_KEY = 'medab_pulse_ratings_v1'
 const CUSTOM_ANS_KEY = 'medab_pulse_custom_answers_v1'
+const SENT_FEEDBACK_KEY = 'medab_event_feedback_sent_v1'
 
 const program = useProgramStore()
 const session = useSessionStore()
@@ -27,12 +29,19 @@ const drafts = ref({})
 const comments = ref({})
 const savingSlotId = ref(null)
 
-// Staff'ın eklediği özel nabız soruları
+// Staff'ın eklediği özel geri bildirim soruları
 const customQuestions = ref([])
 const savedCustomAnswers = ref(loadJson(CUSTOM_ANS_KEY, {}))
 const customRatingDrafts = ref({})
 const customTextDrafts = ref({})
 const savingQuestionId = ref(null)
+
+// Genel serbest geri bildirim gönderme
+const feedbackBody = ref('')
+const feedbackRating = ref(0)
+const feedbackAnonymous = ref(false)
+const sendingFeedback = ref(false)
+const sentFeedbacks = ref(loadJson(SENT_FEEDBACK_KEY, []))
 
 let unsubscribe = null
 
@@ -161,9 +170,93 @@ async function loadQuestions() {
   }
 }
 
+function saveLocalFeedback(entry) {
+  sentFeedbacks.value = [entry, ...sentFeedbacks.value].slice(0, 20)
+  try {
+    localStorage.setItem(SENT_FEEDBACK_KEY, JSON.stringify(sentFeedbacks.value))
+  } catch {
+    // ignore
+  }
+}
+
+async function handleSendGeneralFeedback() {
+  if (!session.isAttendeeVerified) {
+    ui.showToast(t('pulse.toastLoginFirst'), 'warn')
+    return
+  }
+
+  const clean = feedbackBody.value.trim()
+  if (clean.length < 2) {
+    ui.showToast(t('pulse.feedbackMinLen'), 'warn')
+    return
+  }
+
+  const rating = feedbackRating.value >= 1 && feedbackRating.value <= 5 ? feedbackRating.value : null
+  const payload = {
+    eventId: program.event?.id,
+    voterToken: session.effectiveVoterToken,
+    body: clean,
+    rating,
+    isAnonymous: feedbackAnonymous.value
+  }
+
+  sendingFeedback.value = true
+
+  if (!queue.isOnline) {
+    queue.enqueue('event_feedback', `Geri bildirim: ${clean.slice(0, 28)}`, payload)
+    saveLocalFeedback({
+      id: `local-${Date.now()}`,
+      body: clean,
+      rating,
+      is_anonymous: feedbackAnonymous.value,
+      queued: true,
+      created_at: new Date().toISOString()
+    })
+    feedbackBody.value = ''
+    feedbackRating.value = 0
+    sendingFeedback.value = false
+    ui.showToast(t('pulse.feedbackQueued'), 'warn')
+    return
+  }
+
+  try {
+    const res = await submitEventFeedback(program.event?.id, payload)
+    if (res?.ok === false) {
+      ui.showToast(res.message || t('pulse.feedbackErr'), 'warn')
+    } else {
+      saveLocalFeedback({
+        id: res?.feedback?.id || `sent-${Date.now()}`,
+        body: clean,
+        rating,
+        is_anonymous: feedbackAnonymous.value,
+        queued: false,
+        created_at: res?.feedback?.created_at || new Date().toISOString()
+      })
+      feedbackBody.value = ''
+      feedbackRating.value = 0
+      ui.showToast(t('pulse.feedbackSent'), 'success')
+    }
+  } catch {
+    queue.enqueue('event_feedback', `Geri bildirim: ${clean.slice(0, 28)}`, payload)
+    saveLocalFeedback({
+      id: `local-${Date.now()}`,
+      body: clean,
+      rating,
+      is_anonymous: feedbackAnonymous.value,
+      queued: true,
+      created_at: new Date().toISOString()
+    })
+    feedbackBody.value = ''
+    feedbackRating.value = 0
+    ui.showToast(t('pulse.feedbackQueued'), 'warn')
+  } finally {
+    sendingFeedback.value = false
+  }
+}
+
 async function handleSaveCustomAnswer(q) {
   if (!session.isAttendeeVerified) {
-    ui.showToast('yanıt vermek için önce yaka kartı kodunuzla giriş yapın', 'warn')
+    ui.showToast(t('pulse.toastLoginFirst'), 'warn')
     return
   }
 
@@ -190,7 +283,7 @@ async function handleSaveCustomAnswer(q) {
   savingQuestionId.value = q.id
 
   if (!queue.isOnline) {
-    queue.enqueue('pulse_answer', `Nabız yanıtı: ${q.prompt.slice(0, 28)}`, payload)
+    queue.enqueue('pulse_answer', `Geri bildirim yanıtı: ${q.prompt.slice(0, 28)}`, payload)
     saveLocalCustomAnswer(q.id, rating, answerText)
     savingQuestionId.value = null
     ui.showToast('çevrimdışı mod: yanıtınız kuyruğa alındı', 'warn')
@@ -206,7 +299,7 @@ async function handleSaveCustomAnswer(q) {
       ui.showToast(res?.message || 'yanıtınız kaydedildi', 'success')
     }
   } catch {
-    queue.enqueue('pulse_answer', `Nabız yanıtı: ${q.prompt.slice(0, 28)}`, payload)
+    queue.enqueue('pulse_answer', `Geri bildirim yanıtı: ${q.prompt.slice(0, 28)}`, payload)
     saveLocalCustomAnswer(q.id, rating, answerText)
     ui.showToast('bağlantı yok: yanıtınız kuyruğa eklendi', 'warn')
   } finally {
@@ -216,7 +309,7 @@ async function handleSaveCustomAnswer(q) {
 
 async function handleSavePulse(slot) {
   if (!session.isAttendeeVerified) {
-    ui.showToast('oturum puanlamak için önce yaka kartı kodunuzla giriş yapın', 'warn')
+    ui.showToast(t('pulse.toastLoginFirst'), 'warn')
     return
   }
   const score = selectedScore(slot.id)
@@ -237,19 +330,19 @@ async function handleSavePulse(slot) {
   savingSlotId.value = slot.id
 
   if (!queue.isOnline) {
-    queue.enqueue('pulse_rating', `Nabız: ${slot.title.slice(0, 28)} (${score}/5)`, payload)
+    queue.enqueue('pulse_rating', `Değerlendirme: ${slot.title.slice(0, 28)} (${score}/5)`, payload)
     saveLocalRating(slot.id, score, comment)
     savingSlotId.value = null
-    ui.showToast('çevrimdışı mod: nabız puanınız kuyruğa alındı', 'warn')
+    ui.showToast('çevrimdışı mod: puanınız kuyruğa alındı', 'warn')
     return
   }
 
   try {
     const res = await submitPulseRating(program.event?.id, payload)
     saveLocalRating(slot.id, score, comment)
-    ui.showToast(res?.message || 'oturum nabzı kaydedildi', 'success')
+    ui.showToast(res?.message || 'oturum puanınız kaydedildi', 'success')
   } catch {
-    queue.enqueue('pulse_rating', `Nabız: ${slot.title.slice(0, 28)} (${score}/5)`, payload)
+    queue.enqueue('pulse_rating', `Değerlendirme: ${slot.title.slice(0, 28)} (${score}/5)`, payload)
     saveLocalRating(slot.id, score, comment)
     ui.showToast('bağlantı yok: puanınız kuyruğa eklendi', 'warn')
   } finally {
@@ -313,13 +406,19 @@ onUnmounted(() => {
     </div>
 
     <template v-else>
-      <!-- Dinamik Katılım & Sertifika Takibi (Staff tarafından yapılandırılır) -->
+      <!-- Dinamik Katılım / Sertifika Takibi (Staff tarafından yapılandırılır) -->
       <div v-if="cfg.show_certificate_card" class="cert-summary">
         <div class="cert-summary__top">
           <div>
-            <span class="zune-label">{{ t('pulse.certLabel') }}</span>
+            <span class="zune-label">
+              {{ cfg.certificate_enabled ? t('pulse.certLabel') : t('pulse.attendanceLabel') }}
+            </span>
             <h2 class="zune-heading">
-              {{ certProgress >= 100 ? t('pulse.certReady') : t('pulse.certProgress') }}
+              {{
+                certProgress >= 100
+                  ? (cfg.certificate_enabled ? t('pulse.certReady') : t('pulse.attendanceReady'))
+                  : t('pulse.certProgress')
+              }}
             </h2>
           </div>
           <span class="cert-pct zune-num">{{ certProgress }}%</span>
@@ -342,8 +441,75 @@ onUnmounted(() => {
         <div class="zune-rule" />
       </div>
 
-      <!-- Staff Tarafından Eklenen Özel Nabız Soruları -->
-      <div v-if="customQuestions.length > 0" class="custom-section">
+      <!-- Genel Geri Bildirim Gönderme -->
+      <form
+        v-if="cfg.feedback_enabled !== false"
+        class="feedback-compose"
+        @submit.prevent="handleSendGeneralFeedback"
+      >
+        <h3 class="zune-subhead">{{ t('pulse.generalTitle') }}</h3>
+        <p class="feedback-compose__desc">{{ t('pulse.generalDesc') }}</p>
+
+        <div class="feedback-compose__rating">
+          <span class="zune-label">{{ t('pulse.optionalRating') }}</span>
+          <div class="rating-strip" role="group">
+            <button
+              v-for="n in 5"
+              :key="n"
+              type="button"
+              class="rating-sq zune-num"
+              :class="{ 'is-active': feedbackRating >= n }"
+              @click="feedbackRating = feedbackRating === n ? 0 : n"
+            >
+              {{ n }}
+            </button>
+          </div>
+        </div>
+
+        <textarea
+          v-model="feedbackBody"
+          class="zune-textarea"
+          maxlength="1000"
+          :placeholder="t('pulse.generalPlaceholder')"
+        />
+
+        <div class="feedback-compose__foot">
+          <button
+            type="button"
+            class="zune-action"
+            :class="{ 'zune-action--muted': !feedbackAnonymous }"
+            @click="feedbackAnonymous = !feedbackAnonymous"
+          >
+            {{ feedbackAnonymous ? t('qa.anonOn') : t('qa.anonOff') }}
+          </button>
+
+          <button
+            type="submit"
+            class="zune-btn zune-btn--primary zune-btn--sm"
+            :disabled="sendingFeedback"
+          >
+            {{ sendingFeedback ? t('common.sending') : t('pulse.sendFeedback') }}
+          </button>
+        </div>
+
+        <div v-if="sentFeedbacks.length > 0" class="sent-feedbacks">
+          <span class="zune-label">{{ t('pulse.sentFeedbacksTitle') }}</span>
+          <article v-for="fb in sentFeedbacks" :key="fb.id" class="sent-fb-row">
+            <div class="sent-fb-row__meta">
+              <span v-if="fb.rating" class="zune-tag zune-tag--ok zune-num">{{ fb.rating }}/5</span>
+              <span class="zune-tag" :class="fb.queued ? 'zune-tag--warn' : 'zune-tag--ok'">
+                {{ fb.queued ? t('support.queued') : t('support.delivered') }}
+              </span>
+            </div>
+            <p class="sent-fb-row__body">{{ fb.body }}</p>
+          </article>
+        </div>
+
+        <div class="zune-rule" />
+      </form>
+
+      <!-- Staff Tarafından Eklenen Özel Geri Bildirim Soruları -->
+      <div v-if="cfg.feedback_enabled !== false && customQuestions.length > 0" class="custom-section">
         <h3 class="zune-subhead">{{ t('pulse.customTitle') }}</h3>
 
         <article v-for="q in customQuestions" :key="q.id" class="pulse-row">
@@ -646,5 +812,55 @@ onUnmounted(() => {
   font-size: 0.92rem;
   color: var(--text-body);
   max-width: 460px;
+}
+
+.feedback-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.feedback-compose__desc {
+  margin: -0.35rem 0 0;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+
+.feedback-compose__rating {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.feedback-compose__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sent-feedbacks {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sent-fb-row {
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--hairline-soft);
+}
+
+.sent-fb-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.25rem;
+}
+
+.sent-fb-row__body {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-body);
 }
 </style>

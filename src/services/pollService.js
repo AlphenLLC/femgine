@@ -38,14 +38,6 @@ export async function fetchPolls(eventId, { includeAll = false } = {}) {
 export async function castPollVote(pollId, optionId, voterToken) {
   if (!isSupabaseConfigured || !supabase) {
     const state = readDemoState()
-    const voteKey = `${pollId}:${voterToken}`
-    if (state.pollVotes[voteKey]) {
-      return {
-        ok: false,
-        status: 'already_voted',
-        message: 'Bu ankette daha önce oy kullandınız.'
-      }
-    }
     const poll = state.polls.find((p) => p.id === pollId)
     if (!poll || !poll.is_active || poll.is_closed) {
       return {
@@ -58,7 +50,34 @@ export async function castPollVote(pollId, optionId, voterToken) {
     if (!opt) {
       return { ok: false, status: 'invalid_option', message: 'Seçenek bulunamadı.' }
     }
-    opt.vote_count += 1
+    const voteKey = `${pollId}:${voterToken}`
+    const prevOptionId = state.pollVotes[voteKey]
+    if (prevOptionId === optionId) {
+      return {
+        ok: true,
+        status: 'same_option',
+        message: 'Bu seçenek zaten seçili.',
+        option: opt
+      }
+    }
+    if (prevOptionId) {
+      const prevOpt = poll.options.find((o) => o.id === prevOptionId)
+      if (prevOpt) {
+        prevOpt.vote_count = Math.max(0, (Number(prevOpt.vote_count) || 0) - 1)
+      }
+      opt.vote_count = (Number(opt.vote_count) || 0) + 1
+      state.pollVotes[voteKey] = optionId
+      writeDemoState(state, 'polls')
+      await broadcastPing(state.event.id, 'polls')
+      return {
+        ok: true,
+        status: 'changed',
+        message: 'Oyunuz değiştirildi.',
+        previous_option_id: prevOptionId,
+        option: opt
+      }
+    }
+    opt.vote_count = (Number(opt.vote_count) || 0) + 1
     state.pollVotes[voteKey] = optionId
     writeDemoState(state, 'polls')
     await broadcastPing(state.event.id, 'polls')
@@ -185,6 +204,6 @@ export async function deletePoll(pollId) {
 
 export function subscribePolls(eventId, onUpdate) {
   return onRealtimeTopic(eventId, 'polls', () => {
-    withJitter(onUpdate)
+    withJitter(onUpdate, 450, 1400, `polls:${eventId || 'default'}`)
   })
 }

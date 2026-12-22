@@ -246,8 +246,14 @@ export async function updateEventEnabledModules(eventId, enabledModules) {
 
 export async function updateEventPulseConfig(eventId, pulseConfig) {
   const targetEventId = eventId || (await getActiveEventId())
+  const rawOffset = Number(pulseConfig?.schedule_offset_min ?? 0) || 0
   const normalized = {
     show_certificate_card: Boolean(pulseConfig?.show_certificate_card ?? true),
+    certificate_enabled: Boolean(pulseConfig?.certificate_enabled ?? false),
+    feedback_enabled: Boolean(pulseConfig?.feedback_enabled ?? true),
+    profile_qr_enabled: Boolean(pulseConfig?.profile_qr_enabled ?? true),
+    auto_schedule: Boolean(pulseConfig?.auto_schedule ?? true),
+    schedule_offset_min: Math.max(-60, Math.min(180, Math.round(rawOffset))),
     require_checkin: Boolean(pulseConfig?.require_checkin ?? true),
     require_meal: Boolean(pulseConfig?.require_meal ?? false),
     min_session_ratings: Math.max(0, Math.min(20, Number(pulseConfig?.min_session_ratings ?? 0) || 0)),
@@ -275,12 +281,7 @@ export async function updateEventPulseConfig(eventId, pulseConfig) {
 }
 
 export function subscribeProgramSlots(eventId, onUpdate) {
-  return onRealtimeTopic(eventId, 'program', (payload) => {
-    if (payload?.event) {
-      // Etkinlik menü/nabız değişikliği doğrudan paketten geldiyse ek DB sorgusu olmadan anında uygula
-      onUpdate(payload)
-      return
-    }
-    withJitter(() => onUpdate(payload || {}))
+  return onRealtimeTopic(eventId, 'program', () => {
+    withJitter(() => onUpdate(), 250, 900, `program:${eventId || 'default'}`)
   })
 }

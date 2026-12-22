@@ -1,17 +1,26 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useSessionStore } from '@/stores/sessionStore'
+import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
 import QrMatrix from '@/components/QrMatrix.vue'
 
 const session = useSessionStore()
+const program = useProgramStore()
 const ui = useUiStore()
 const { t } = useI18n()
+
+const mealEnabled = computed(() => program.isModuleEnabled('yemek'))
+const profileQrEnabled = computed(() => program.pulseConfig.profile_qr_enabled !== false)
 
 const brightMode = ref(false)
 const showBindForm = ref(false)
 const tokenInput = ref(session.attendeeToken || '')
+
+watch(profileQrEnabled, (enabled) => {
+  if (!enabled) brightMode.value = false
+})
 
 const reg = computed(() => session.registration)
 
@@ -67,7 +76,7 @@ async function handleRefresh() {
       <div class="badge-specs">
         <div class="spec-item">
           <span class="zune-label">{{ t('badge.seatLabel') }}</span>
-          <span class="spec-val">{{ reg.seat_label || 'Ana Salon' }}</span>
+          <span class="spec-val">{{ reg.seat_label || t('badge.freeSeating') }}</span>
         </div>
         <div class="spec-item">
           <span class="zune-label">{{ t('badge.codeLabel') }}</span>
@@ -75,7 +84,7 @@ async function handleRefresh() {
         </div>
       </div>
 
-      <div class="badge-qr">
+      <div v-if="profileQrEnabled" class="badge-qr">
         <QrMatrix :value="reg.checkin_token" :size="224" label="Check-in QR" />
         <p class="badge-hint">
           {{ t('badge.qrHint') }}
@@ -83,7 +92,12 @@ async function handleRefresh() {
       </div>
 
       <div class="badge-actions">
-        <button type="button" class="zune-btn zune-btn--primary" @click="brightMode = true">
+        <button
+          v-if="profileQrEnabled"
+          type="button"
+          class="zune-btn zune-btn--primary"
+          @click="brightMode = true"
+        >
           {{ t('badge.brightQr') }}
         </button>
         <button
@@ -111,7 +125,7 @@ async function handleRefresh() {
             v-model="tokenInput"
             class="zune-input zune-num"
             type="text"
-            placeholder="MEDAB-CHK-1001"
+            :placeholder="t('badge.bindPlaceholder')"
           />
           <button type="submit" class="zune-btn zune-btn--primary zune-btn--sm">{{ t('common.save') }}</button>
         </div>
@@ -121,7 +135,7 @@ async function handleRefresh() {
     <div v-else class="badge-empty">
       <h2 class="zune-heading">{{ t('badge.bindTitle') }}</h2>
       <p class="badge-empty__desc">
-        {{ t('badge.bindDesc') }}
+        {{ mealEnabled ? t('badge.bindDescWithMeal') : t('badge.bindDesc') }}
       </p>
       <form class="bind-form" @submit.prevent="handleBindToken">
         <input
@@ -140,12 +154,16 @@ async function handleRefresh() {
             {{ session.loadingRegistration ? t('badge.checking') : t('badge.continue') }}
           </button>
         </div>
+        <aside class="badge-cookie-note">
+          <span class="badge-cookie-note__label">{{ t('common.cookieLabel') }}</span>
+          <p>{{ t('common.cookieNotice') }}</p>
+        </aside>
       </form>
     </div>
 
     <!-- Parlak QR Tam Ekran Katmanı -->
     <div
-      v-if="brightMode && reg"
+      v-if="brightMode && reg && profileQrEnabled"
       class="bright-overlay"
       role="dialog"
       aria-modal="true"
@@ -153,7 +171,7 @@ async function handleRefresh() {
     >
       <div class="bright-overlay__card" @click.stop>
         <div class="bright-overlay__title">{{ reg.full_name }}</div>
-        <div class="bright-overlay__sub">{{ t('badge.brightSub', { seat: reg.seat_label || 'Ana Salon' }) }}</div>
+        <div class="bright-overlay__sub">{{ t('badge.brightSub', { seat: reg.seat_label || t('badge.freeSeating') }) }}</div>
         <QrMatrix :value="reg.checkin_token" :size="272" :bright="true" label="Bright QR" />
         <div class="bright-overlay__code zune-num">{{ reg.checkin_token }}</div>
         <button type="button" class="bright-overlay__close" @click="brightMode = false">
@@ -262,6 +280,28 @@ async function handleRefresh() {
   flex-direction: column;
   gap: 1rem;
   max-width: 420px;
+}
+
+.badge-cookie-note {
+  margin-top: 0.35rem;
+  padding: 0.12rem 0 0.12rem 0.85rem;
+  border-left: 2px solid var(--hairline);
+
+  p {
+    margin: 0.14rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--text-secondary);
+  }
+}
+
+.badge-cookie-note__label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-body);
 }
 
 .bright-overlay {

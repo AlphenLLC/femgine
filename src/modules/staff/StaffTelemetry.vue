@@ -22,6 +22,7 @@ const checkedInCount = computed(
 const mealClaimedCount = computed(
   () => registrations.value.filter((r) => Boolean(r.meal_claimed_at)).length
 )
+const mealEnabled = computed(() => program.isModuleEnabled('yemek'))
 
 const checkinPct = computed(() =>
   totalRegistrations.value ? Math.round((checkedInCount.value / totalRegistrations.value) * 100) : 0
@@ -81,7 +82,7 @@ onUnmounted(() => {
         <span class="zune-label zune-num">%{{ checkinPct }}</span>
       </article>
 
-      <article class="kpi-item">
+      <article v-if="mealEnabled" class="kpi-item">
         <span class="zune-label">{{ t('staff.telemetryMeal') }}</span>
         <div class="kpi-num zune-num">{{ mealClaimedCount }} / {{ totalRegistrations }}</div>
         <div class="kpi-track">

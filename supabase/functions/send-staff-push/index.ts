@@ -69,11 +69,8 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "Unauthorized" }, 401);
   }
 
-  // 2. Katı staff yetki kontrolü
-  const jwtRole =
-    (user.app_metadata?.role as string | undefined) ||
-    (user.user_metadata?.role as string | undefined) ||
-    "";
+  // 2. Katı staff yetki kontrolü (user_metadata kullanıcı tarafından değiştirilebildiği için asla güvenilmez)
+  const jwtRole = (user.app_metadata?.role as string | undefined) || "";
 
   let isStaff = jwtRole === "staff";
   if (!isStaff) {
@@ -95,7 +92,7 @@ Deno.serve(async (req: Request) => {
     (Deno.env.get("VAPID_SUBJECT") || "mailto:staff@imumedab.com").trim();
   const pushConfigured = Boolean(vapidPublicKey && vapidPrivateKey);
 
-  // GET: Staff istemcisine VAPID public key bilgisini döner (sıfır ekstra GitHub Secret)
+  // GET: Staff istemcisine VAPID public key bilgisini döner
   if (req.method === "GET") {
     return jsonResponse({
       configured: pushConfigured,
@@ -127,6 +124,7 @@ Deno.serve(async (req: Request) => {
     urgency?: string;
     targetId?: string;
     excludeUserIds?: string[];
+    testSelf?: boolean;
     url?: string;
   };
 
@@ -136,14 +134,18 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "Invalid JSON payload" }, 400);
   }
 
-  const targetId = String(bodyData.targetId || "all");
+  const isSelfTest = bodyData.testSelf === true;
+  const targetId = isSelfTest ? user.id : String(bodyData.targetId || "all");
   const excludeSet = new Set<string>(
-    Array.isArray(bodyData.excludeUserIds)
+    !isSelfTest && Array.isArray(bodyData.excludeUserIds)
       ? bodyData.excludeUserIds.map(String)
       : [],
   );
-  // Gönderenin kendisine push gönderme
-  excludeSet.add(user.id);
+
+  // Normal çağrılarda gönderenin kendisine push gitmez; testSelf modunda gider
+  if (!isSelfTest) {
+    excludeSet.add(user.id);
+  }
 
   let query = admin
     .from("staff_push_subscriptions")
@@ -164,6 +166,7 @@ Deno.serve(async (req: Request) => {
       ok: true,
       configured: true,
       sent: 0,
+      failed: 0,
       pruned: 0,
     });
   }
@@ -171,21 +174,28 @@ Deno.serve(async (req: Request) => {
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
   const urgency = bodyData.urgency === "urgent" ? "urgent" : "normal";
+  const rawUrl = String(bodyData.url || "./staff").trim();
+  const safeUrl =
+    rawUrl.startsWith("./") || (rawUrl.startsWith("/") && !rawUrl.startsWith("//"))
+      ? rawUrl.slice(0, 120)
+      : "./staff";
   const notificationPayload = JSON.stringify({
     id: String(bodyData.id || `ping-${Date.now()}`).slice(0, 80),
     title: String(bodyData.title || "MedAB Staff").slice(0, 120),
     body: String(bodyData.body || "").slice(0, 260),
     urgency,
-    url: String(bodyData.url || "./staff").slice(0, 200),
+    url: safeUrl,
   });
 
+  // Android Doze & iOS APNs uyandırma garantisi için urgency her zaman 'high'
   const pushOptions = {
-    TTL: urgency === "urgent" ? 300 : 120,
-    urgency: urgency === "urgent" ? ("high" as const) : ("normal" as const),
+    TTL: urgency === "urgent" ? 300 : 180,
+    urgency: "high" as const,
   };
 
   const staleIds: string[] = [];
   let sent = 0;
+  let failed = 0;
 
   await Promise.allSettled(
     recipients.map(async (sub) => {
@@ -203,6 +213,7 @@ Deno.serve(async (req: Request) => {
         );
         sent += 1;
       } catch (err: unknown) {
+        failed += 1;
         const statusCode =
           typeof err === "object" && err !== null && "statusCode" in err
             ? Number((err as { statusCode?: number }).statusCode)
@@ -223,6 +234,7 @@ Deno.serve(async (req: Request) => {
     ok: true,
     configured: true,
     sent,
+    failed,
     pruned: staleIds.length,
   });
 });

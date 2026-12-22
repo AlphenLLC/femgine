@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -20,9 +20,11 @@ import {
   subscribeStaffPush,
   unsubscribeStaffPush,
   dispatchStaffBackgroundPush,
+  sendSelfTestPush,
   showLocalStaffNotification
 } from '@/services/staffPingService'
 import ZuneWatermark from '@/components/ZuneWatermark.vue'
+import MetroPivotBar from '@/components/MetroPivotBar.vue'
 import AppleInstallPrompt from '@/components/AppleInstallPrompt.vue'
 import StaffLogin from './StaffLogin.vue'
 import StaffProgramManager from './StaffProgramManager.vue'
@@ -31,28 +33,31 @@ import StaffScanner from './StaffScanner.vue'
 import StaffPingPanel from './StaffPingPanel.vue'
 import StaffAttendees from './StaffAttendees.vue'
 import StaffModeration from './StaffModeration.vue'
+import StaffPulseManager from './StaffPulseManager.vue'
 import StaffTelemetry from './StaffTelemetry.vue'
 import StaffSettings from './StaffSettings.vue'
 import StaffTutorial from './StaffTutorial.vue'
 
-// Temel ana ekran sekmeleri: 1. QR OKUT, 2. TELSİZ (her hesap menüden istediklerini yanına sabitleyebilir)
+// Varsayılan ana ekran sekmeleri: 1. QR OKUT, 2. TELSİZ, 3. PROGRAM (canlı akış & kayma kontrolü)
 const CORE_PRIMARY_MODULES = [
   { key: 'scanner', labelKey: 'staff.tabScanner', component: StaffScanner },
-  { key: 'ping', labelKey: 'staff.tabPing', component: StaffPingPanel }
+  { key: 'ping', labelKey: 'staff.tabPing', component: StaffPingPanel },
+  { key: 'program', labelKey: 'staff.tabProgram', component: StaffProgramManager }
 ]
 
-// Menüden açılan ve hesaba özel ana ekrana eklenebilen yönetim modülleri
+// Menüden açılan ve hesaba özel ana ekrana sabitlenebilen yönetim modülleri
 const PINNABLE_MODULES = [
-  { key: 'program', labelKey: 'staff.tabProgram', descKey: 'staff.descProgram', component: StaffProgramManager },
-  { key: 'attendees', labelKey: 'staff.tabAttendees', descKey: 'staff.descAttendees', component: StaffAttendees },
   { key: 'moderation', labelKey: 'staff.tabModeration', descKey: 'staff.descModeration', component: StaffModeration },
+  { key: 'feedback', labelKey: 'staff.tabFeedback', descKey: 'staff.descFeedback', component: StaffPulseManager },
   { key: 'menus', labelKey: 'staff.tabMenus', descKey: 'staff.descMenus', component: StaffMenuManager },
+  { key: 'attendees', labelKey: 'staff.tabAttendees', descKey: 'staff.descAttendees', component: StaffAttendees },
   { key: 'telemetry', labelKey: 'staff.tabTelemetry', descKey: 'staff.descTelemetry', component: StaffTelemetry },
   { key: 'settings', labelKey: 'staff.tabSettings', descKey: 'staff.descSettings', component: StaffSettings }
 ]
 
 const STATION_KEY = 'medab_staff_station_v1'
 const SOUND_KEY = 'medab_staff_ping_sound_v1'
+const VIBRATE_KEY = 'medab_staff_ping_vibrate_v1'
 const PINNED_KEY_PREFIX = 'medab_staff_pinned_v1:'
 const STAFF_TUTORIAL_SEEN_KEY = 'medab_staff_tutorial_seen_v1'
 
@@ -61,7 +66,6 @@ const program = useProgramStore()
 const ui = useUiStore()
 const { t, locale, setLocale } = useI18n()
 
-const navRef = ref(null)
 const activeTab = ref('scanner')
 const isMenuOpen = ref(false)
 const launchingKey = ref('')
@@ -85,10 +89,15 @@ const myStation = ref(
 const soundEnabled = ref(
   typeof localStorage === 'undefined' ? true : localStorage.getItem(SOUND_KEY) !== 'false'
 )
+const vibrateEnabled = ref(
+  typeof localStorage === 'undefined' ? true : localStorage.getItem(VIBRATE_KEY) !== 'false'
+)
 const pushSupported = ref(false)
+const pushIosNeedsHome = ref(false)
 const pushPermission = ref('default')
 const pushSubscribed = ref(false)
 const pushBusy = ref(false)
+const testingPush = ref(false)
 
 const sentPingIds = new Set()
 let bannerTimer = null
@@ -151,17 +160,40 @@ watch(
   { immediate: true }
 )
 
+// Ara görevlilerde (can_manage_menus = false) 'menüler' ekranı hiç gösterilmez
+const availablePinnableModules = computed(() =>
+  PINNABLE_MODULES.filter((m) => m.key !== 'menus' || session.canManageMenus)
+)
+
 // Hesabın ana ekran pivotu: QR OKUT + TELSİZ + kendi sabitlediği modüller
 const primaryModules = computed(() => {
   const pinnedList = pinnedKeys.value
-    .map((k) => PINNABLE_MODULES.find((m) => m.key === k))
+    .map((k) => availablePinnableModules.value.find((m) => m.key === k))
     .filter(Boolean)
   return [...CORE_PRIMARY_MODULES, ...pinnedList]
 })
 
+const staffPivotItems = computed(() =>
+  primaryModules.value.map((m) => ({
+    key: m.key,
+    label: t(m.labelKey),
+    badge: m.key === 'ping' ? unreadPingCount.value : 0
+  }))
+)
+
 // Sabitlenmemiş modüller ayrı alt ekran olarak açılır
 const unpinnedSecondaryModules = computed(() =>
-  PINNABLE_MODULES.filter((m) => !pinnedKeys.value.includes(m.key))
+  availablePinnableModules.value.filter((m) => !pinnedKeys.value.includes(m.key))
+)
+
+watch(
+  () => session.canManageMenus,
+  (allowed) => {
+    if (!allowed && activeTab.value === 'menus') {
+      activeTab.value = 'scanner'
+    }
+  },
+  { immediate: true }
 )
 
 const activeSecondaryModule = computed(
@@ -186,18 +218,6 @@ const screenLayerKey = computed(() => {
   if (isMenuOpen.value) return 'staff-menu'
   if (activeSecondaryModule.value) return `staff-sub-${activeSecondaryModule.value.key}`
   return 'staff-primary'
-})
-
-const accentBarStyle = computed(() => {
-  if (activeSecondaryModule.value) {
-    return { width: '72px', transform: 'translate3d(0, 0, 0)' }
-  }
-  const count = Math.max(1, primaryModules.value.length)
-  const slotWidthPct = 100 / count
-  return {
-    width: `${slotWidthPct}%`,
-    transform: `translate3d(${activePrimaryIndex.value * 100}%, 0, 0)`
-  }
 })
 
 function toggleMenu() {
@@ -239,11 +259,6 @@ function selectStaffView(key, event) {
   if (key === 'ping') {
     unreadPingCount.value = 0
   }
-
-  nextTick(() => {
-    const activeBtn = navRef.value?.querySelector(`[data-staff-tab="${key}"]`)
-    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' })
-  })
 }
 
 function returnToPrimary() {
@@ -351,6 +366,7 @@ function formatPingNotification(packet) {
 async function refreshPushState() {
   const st = await getStaffPushState()
   pushSupported.value = st.supported
+  pushIosNeedsHome.value = Boolean(st.iosNeedsHomeScreen)
   pushPermission.value = st.permission
   pushSubscribed.value = st.subscribed
 }
@@ -390,7 +406,37 @@ async function handleTogglePush() {
 
 function handleTestSound() {
   unlockPingAudio()
-  playZunePingTone(false)
+  playZunePingTone(false, {
+    playSound: soundEnabled.value,
+    vibrate: vibrateEnabled.value
+  })
+}
+
+async function handleTestPush() {
+  if (testingPush.value) return
+  unlockPingAudio()
+  testingPush.value = true
+  try {
+    playZunePingTone(false, {
+      playSound: soundEnabled.value,
+      vibrate: vibrateEnabled.value
+    })
+    const res = await sendSelfTestPush({
+      title: `MedAB Staff · ${myDisplayName.value}`,
+      body: t('ping.testPushBody'),
+      isWebPushSubscribed: pushSubscribed.value
+    })
+    if (res.ok) {
+      ui.showToast(
+        res.mode === 'web-push' ? t('ping.toastTestPushRemote') : t('ping.toastTestPushLocal'),
+        'success'
+      )
+    } else {
+      ui.showToast(t('ping.toastTestPushEnableFirst'), 'warn')
+    }
+  } finally {
+    testingPush.value = false
+  }
 }
 
 function handleIncomingPing(packet) {
@@ -405,10 +451,13 @@ function handleIncomingPing(packet) {
     unreadPingCount.value += 1
   }
   showIncomingBanner(packet)
-  if (soundEnabled.value) {
-    playZunePingTone(packet.urgency === 'urgent')
-  }
-  showLocalStaffNotification(packet, formatPingNotification(packet))
+  playZunePingTone(packet.urgency === 'urgent', {
+    playSound: soundEnabled.value,
+    vibrate: vibrateEnabled.value
+  })
+  showLocalStaffNotification(packet, formatPingNotification(packet), {
+    skipIfWebPush: pushSubscribed.value
+  })
 }
 
 async function handleSendPing({ targetId, targetName, preset, urgency, note }) {
@@ -481,6 +530,18 @@ function handleToggleSound() {
     localStorage.setItem(SOUND_KEY, String(soundEnabled.value))
   } catch {
     // ignore
+  }
+}
+
+function handleToggleVibrate() {
+  vibrateEnabled.value = !vibrateEnabled.value
+  try {
+    localStorage.setItem(VIBRATE_KEY, String(vibrateEnabled.value))
+  } catch {
+    // ignore
+  }
+  if (vibrateEnabled.value) {
+    playZunePingTone(false, { playSound: false, vibrate: true })
   }
 }
 
@@ -573,6 +634,22 @@ function handleVisibilityChange() {
 function handleSwMessage(event) {
   if (event.data?.type === 'STAFF_PING_NOTIFICATION_CLICK') {
     selectStaffView('ping')
+  } else if (event.data?.type === 'STAFF_PUSH_RECEIVED' && event.data?.payload) {
+    const p = event.data.payload
+    if (p.id && !String(p.id).startsWith('ping-test-')) {
+      prependPing({
+        id: p.id,
+        fromId: 'push-sync',
+        fromName: p.title || 'MedAB Staff',
+        fromStation: 'genel',
+        targetId: 'all',
+        preset: 'custom',
+        urgency: p.urgency === 'urgent' ? 'urgent' : 'normal',
+        note: p.body || '',
+        at: new Date().toISOString(),
+        acks: []
+      })
+    }
   }
 }
 
@@ -729,7 +806,7 @@ onUnmounted(() => {
 
               <div class="zune-menu-group zune-menu-group--full metro-menu-feather metro-menu-feather--delayed">
                 <div
-                  v-for="sec in PINNABLE_MODULES"
+                  v-for="sec in availablePinnableModules"
                   :key="sec.key"
                   class="staff-menu-item-row"
                   :class="{ 'is-launching': launchingKey === sec.key }"
@@ -752,7 +829,7 @@ onUnmounted(() => {
                     :aria-pressed="isPinned(sec.key)"
                     @click.stop="togglePinModule(sec)"
                   >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <path
                         v-if="isPinned(sec.key)"
                         d="M5 13l4 4L19 7"
@@ -764,11 +841,11 @@ onUnmounted(() => {
                         v-else
                         d="M12 5v14M5 12h14"
                         stroke="currentColor"
-                        stroke-width="2.4"
+                        stroke-width="2.2"
                         stroke-linecap="square"
                       />
                     </svg>
-                    <span>{{ isPinned(sec.key) ? t('staff.pinnedOnHome') : t('staff.pinToHome') }}</span>
+                    <span>{{ isPinned(sec.key) ? t('staff.pinnedShort') : t('staff.pinShort') }}</span>
                   </button>
                 </div>
               </div>
@@ -781,13 +858,6 @@ onUnmounted(() => {
                   <strong>{{ session.staffProfile?.full_name || session.staffUser?.email }}</strong>
                 </div>
                 <div class="staff-menu-actions">
-                  <button
-                    type="button"
-                    class="zune-action"
-                    @click.stop="setLocale(locale === 'tr' ? 'en' : 'tr')"
-                  >
-                    {{ locale === 'tr' ? 'english' : 'türkçe' }}
-                  </button>
                   <button
                     type="button"
                     class="zune-action zune-action--muted"
@@ -814,33 +884,14 @@ onUnmounted(() => {
               </main>
             </div>
 
-            <!-- 3) Ana Ekran Yatay Pivotu: QR OKUT, TELSİZ ve hesabın sabitlediği modüller -->
+            <!-- 3) Ana Ekran Yatay Metro Pivotu: QR OKUT, TELSİZ ve hesabın sabitlediği modüller -->
             <div v-else :key="screenLayerKey" class="primary-wrap">
-              <header class="staff-header">
-                <nav ref="navRef" class="staff-nav" aria-label="Staff primary tools">
-                  <button
-                    v-for="mod in primaryModules"
-                    :key="mod.key"
-                    type="button"
-                    class="staff-nav__item"
-                    :class="{ 'is-active': mod.key === currentPrimaryModule.key }"
-                    :data-staff-tab="mod.key"
-                    @click.stop="selectStaffView(mod.key, $event)"
-                  >
-                    {{ t(mod.labelKey) }}
-                    <span
-                      v-if="mod.key === 'ping' && unreadPingCount > 0 && activeTab !== 'ping'"
-                      class="nav-ping-count"
-                    >
-                      <span class="zune-live-sq" />{{ unreadPingCount }}
-                    </span>
-                  </button>
-                </nav>
-
-                <div class="zune-accent-track" aria-hidden="true">
-                  <div class="zune-accent-bar" :style="accentBarStyle" />
-                </div>
-              </header>
+              <MetroPivotBar
+                :items="staffPivotItems"
+                :active-key="currentPrimaryModule.key"
+                aria-label="Staff primary tools"
+                @select="selectStaffView"
+              />
 
               <main
                 class="staff-stage staff-stage--clip"
@@ -856,14 +907,19 @@ onUnmounted(() => {
                     :my-user-id="myUserId"
                     :my-station="myStation"
                     :sound-enabled="soundEnabled"
+                    :vibrate-enabled="vibrateEnabled"
                     :sending="sendingPing"
                     :push-supported="pushSupported"
+                    :push-ios-needs-home="pushIosNeedsHome"
                     :push-permission="pushPermission"
                     :push-subscribed="pushSubscribed"
                     :push-busy="pushBusy"
+                    :testing-push="testingPush"
                     @change-station="handleChangeStation"
                     @toggle-sound="handleToggleSound"
+                    @toggle-vibrate="handleToggleVibrate"
                     @test-sound="handleTestSound"
+                    @test-push="handleTestPush"
                     @toggle-push="handleTogglePush"
                     @send-ping="handleSendPing"
                     @ack-ping="handleAckPing"
@@ -1110,10 +1166,6 @@ onUnmounted(() => {
   }
 }
 
-.staff-header {
-  margin-bottom: 1.45rem;
-}
-
 .subpage-header {
   margin-bottom: 1rem;
 }
@@ -1130,43 +1182,6 @@ onUnmounted(() => {
   color: var(--text-primary);
 }
 
-.staff-nav {
-  display: flex;
-  align-items: baseline;
-  gap: 1.5rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 0.15rem 2.5rem 0.6rem 1.15rem;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-.staff-nav__item {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  font-family: 'Segoe UI', 'Selawik', 'Open Sans', sans-serif;
-  font-size: clamp(1.38rem, 5.2vw, 1.75rem);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: -0.015em;
-  color: var(--text-dim);
-  white-space: nowrap;
-  transition: color 0.16s ease;
-
-  &:hover {
-    color: rgba(255, 255, 255, 0.65);
-  }
-
-  &.is-active {
-    color: var(--text-primary);
-  }
-}
-
-.nav-ping-count,
 .menu-ping-count {
   display: inline-flex;
   align-items: center;
@@ -1175,21 +1190,6 @@ onUnmounted(() => {
   font-weight: 400;
   color: var(--accent-bright);
   vertical-align: middle;
-}
-
-.zune-accent-track {
-  position: relative;
-  margin: 0 1.15rem;
-  height: 3px;
-  background: var(--hairline-soft);
-  overflow: hidden;
-}
-
-.zune-accent-bar {
-  height: 100%;
-  background: var(--accent-gradient);
-  transition: transform 0.42s var(--ease-zune), width 0.32s var(--ease-zune);
-  will-change: transform;
 }
 
 .zune-vertical-menu {
@@ -1228,25 +1228,25 @@ onUnmounted(() => {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0.6rem;
-  border: 1px solid var(--hairline);
+  gap: 0.3rem;
+  padding: 0.3rem 0.45rem;
+  border: none;
   border-radius: 0;
   color: var(--text-secondary);
   font-size: 0.78rem;
   text-transform: lowercase;
   white-space: nowrap;
-  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+  opacity: 0.72;
+  transition: opacity 0.14s ease, color 0.14s ease;
 
   &:hover {
-    border-color: var(--accent-light);
+    opacity: 1;
     color: var(--text-primary);
   }
 
   &.is-pinned {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #ffffff;
+    opacity: 1;
+    color: var(--accent-bright);
   }
 }
 

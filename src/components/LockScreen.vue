@@ -17,7 +17,10 @@ const dayMonthNow = ref('')
 const dragOffsetY = ref(0)
 const isDragging = ref(false)
 let pointerStartY = 0
+let activePointerId = null
 let timer = null
+
+const UNLOCK_SWIPE_THRESHOLD = 88
 
 const activeLiveSlot = computed(() => program.getLiveSlot())
 const upcomingSlot = computed(() => program.nextSlot)
@@ -43,27 +46,45 @@ function tick() {
 watch(locale, tick)
 
 function onPointerDown(e) {
+  if (activePointerId !== null) return
   isDragging.value = true
-  pointerStartY = e.clientY ?? e.touches?.[0]?.clientY ?? 0
+  activePointerId = e.pointerId ?? null
+  pointerStartY = e.clientY ?? 0
   dragOffsetY.value = 0
+  try {
+    if (e.currentTarget?.setPointerCapture && e.pointerId != null) {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }
+  } catch {
+    // ignore capture errors on older browsers
+  }
 }
 
 function onPointerMove(e) {
   if (!isDragging.value) return
-  const currentY = e.clientY ?? e.touches?.[0]?.clientY ?? pointerStartY
+  if (activePointerId !== null && e.pointerId != null && e.pointerId !== activePointerId) return
+  const currentY = e.clientY ?? pointerStartY
   const delta = pointerStartY - currentY
   dragOffsetY.value = Math.max(0, delta)
 }
 
-function onPointerUp() {
+function finishSwipe(e) {
   if (!isDragging.value) return
+  if (activePointerId !== null && e?.pointerId != null && e.pointerId !== activePointerId) return
   isDragging.value = false
-  if (dragOffsetY.value > 72) {
+  activePointerId = null
+  if (dragOffsetY.value >= UNLOCK_SWIPE_THRESHOLD) {
     dragOffsetY.value = 0
     ui.unlockScreen()
   } else {
     dragOffsetY.value = 0
   }
+}
+
+function onPointerCancel() {
+  isDragging.value = false
+  activePointerId = null
+  dragOffsetY.value = 0
 }
 
 onMounted(() => {
@@ -85,12 +106,10 @@ onUnmounted(() => {
       role="dialog"
       aria-modal="true"
       aria-label="Windows Phone 8 tarzı kilit ekranı"
-      @touchstart.passive="onPointerDown"
-      @touchmove.passive="onPointerMove"
-      @touchend.passive="onPointerUp"
-      @mousedown="onPointerDown"
-      @mousemove="onPointerMove"
-      @mouseup="onPointerUp"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="finishSwipe"
+      @pointercancel="onPointerCancel"
     >
       <div class="wp8-lock__bg" aria-hidden="true" />
 
@@ -152,9 +171,9 @@ onUnmounted(() => {
               </span>
             </div>
 
-            <button type="button" class="wp8-lock__unlock" @click.stop="ui.unlockScreen()">
+            <span class="wp8-lock__unlock" aria-hidden="true">
               {{ t('lock.unlockHint') }}
-            </button>
+            </span>
           </div>
         </div>
       </div>

@@ -1,5 +1,17 @@
-// MedAB Companion — Staff Arka Plan Web Push Dinleyicisi
+// MedAB Companion — Staff Arka Plan Web Push Dinleyicisi (iOS 16.4+ PWA & Android Chrome)
 // vite-plugin-pwa tarafından üretilen sw.js içinden importScripts('push-sw.js') ile yüklenir.
+
+function resolveStaffTargetUrl(scopeUrl) {
+  try {
+    const parsed = new URL(scopeUrl)
+    if (parsed.hostname.toLowerCase().startsWith('staff.')) {
+      return parsed.href
+    }
+  } catch {
+    // ignore
+  }
+  return new URL('staff', scopeUrl).href
+}
 
 self.addEventListener('push', (event) => {
   let payload = {
@@ -22,37 +34,68 @@ self.addEventListener('push', (event) => {
   }
 
   const scopeUrl = self.registration?.scope || self.location.origin + '/'
-  const iconUrl = new URL('favicon.svg', scopeUrl).href
-  const staffUrl = new URL('staff', scopeUrl).href
+  // Android & iOS sistem bildirimleri SVG değil raster PNG ikon gerektirir
+  const iconUrl = new URL('icon-192.png', scopeUrl).href
+  const staffUrl = resolveStaffTargetUrl(scopeUrl)
   const isUrgent = payload.urgency === 'urgent'
 
-  event.waitUntil(
-    self.registration.showNotification(payload.title || 'MedAB Staff', {
-      body: payload.body || '',
-      tag: payload.id || 'medab-staff-ping',
-      renotify: true,
-      icon: iconUrl,
-      badge: iconUrl,
-      vibrate: isUrgent ? [180, 60, 180, 60, 220] : [100, 50, 100],
-      requireInteraction: isUrgent,
-      data: {
-        url: staffUrl,
-        id: payload.id || ''
+  const notifyPromise = self.registration.showNotification(payload.title || 'MedAB Staff', {
+    body: payload.body || '',
+    tag: payload.id || 'medab-staff-ping',
+    renotify: true,
+    silent: false,
+    icon: iconUrl,
+    badge: iconUrl,
+    timestamp: Date.now(),
+    vibrate: isUrgent ? [240, 80, 240, 80, 300] : [160, 70, 160],
+    requireInteraction: isUrgent,
+    data: {
+      url: staffUrl,
+      id: payload.id || ''
+    }
+  })
+
+  // Açık veya arka planda bekleyen staff sekmelerini de senkronize et
+  const syncClientsPromise = self.clients
+    .matchAll({ type: 'window', includeUncontrolled: true })
+    .then((clients) => {
+      for (const client of clients) {
+        try {
+          client.postMessage({ type: 'STAFF_PUSH_RECEIVED', payload })
+        } catch {
+          // ignore
+        }
       }
     })
-  )
+    .catch(() => {})
+
+  event.waitUntil(Promise.all([notifyPromise, syncClientsPromise]))
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const scopeUrl = self.registration?.scope || self.location.origin + '/'
-  const targetUrl = event.notification.data?.url || new URL('staff', scopeUrl).href
+  const fallbackUrl = resolveStaffTargetUrl(scopeUrl)
+  let targetUrl = fallbackUrl
+  const candidate = event.notification.data?.url
+  if (typeof candidate === 'string' && candidate) {
+    try {
+      const resolved = new URL(candidate, scopeUrl)
+      if (resolved.origin === self.location.origin) {
+        targetUrl = resolved.href
+      }
+    } catch {
+      targetUrl = fallbackUrl
+    }
+  }
   const pingId = event.notification.data?.id || ''
+  const isStaffHost = self.location.hostname.toLowerCase().startsWith('staff.')
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
-        if (client.url && client.url.includes('/staff') && 'focus' in client) {
+        const matchesStaff = isStaffHost || (client.url && client.url.includes('/staff'))
+        if (matchesStaff && 'focus' in client) {
           client.postMessage({ type: 'STAFF_PING_NOTIFICATION_CLICK', id: pingId })
           return client.focus()
         }

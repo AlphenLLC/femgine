@@ -3,11 +3,47 @@ import { ref, watch } from 'vue'
 
 const PREFS_KEY = 'medab_ui_prefs_v1'
 const PALETTE_SCHEMA_VERSION = 2
+const PREFS_COOKIE_MAX_AGE = 60 * 60 * 24 * 30 // 30 gün
+
+function readPrefsCookie() {
+  if (typeof document === 'undefined') return ''
+  try {
+    const prefix = `${PREFS_KEY}=`
+    const parts = (document.cookie || '').split(';')
+    for (const part of parts) {
+      const trimmed = part.trim()
+      if (trimmed.startsWith(prefix)) {
+        return decodeURIComponent(trimmed.slice(prefix.length))
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return ''
+}
+
+function writePrefsCookie(serialized) {
+  if (typeof document === 'undefined') return
+  try {
+    const secure = typeof window !== 'undefined' && window.location?.protocol === 'https:' ? '; Secure' : ''
+    document.cookie = `${PREFS_KEY}=${encodeURIComponent(serialized)}; Max-Age=${PREFS_COOKIE_MAX_AGE}; Path=/; SameSite=Lax${secure}`
+  } catch {
+    // ignore
+  }
+}
 
 function loadPrefs() {
   try {
-    const raw = localStorage.getItem(PREFS_KEY)
-    return raw ? JSON.parse(raw) : {}
+    const raw = localStorage.getItem(PREFS_KEY) || readPrefsCookie()
+    if (raw) {
+      try {
+        localStorage.setItem(PREFS_KEY, raw)
+      } catch {
+        // ignore
+      }
+      return JSON.parse(raw)
+    }
+    return {}
   } catch {
     return {}
   }
@@ -68,21 +104,20 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   function persistPrefs() {
+    const serialized = JSON.stringify({
+      palette: palette.value,
+      paletteVersion: PALETTE_SCHEMA_VERSION,
+      locale: locale.value,
+      showWatermark: showWatermark.value,
+      enableGlow: enableGlow.value,
+      enableAnimations: enableAnimations.value
+    })
     try {
-      localStorage.setItem(
-        PREFS_KEY,
-        JSON.stringify({
-          palette: palette.value,
-          paletteVersion: PALETTE_SCHEMA_VERSION,
-          locale: locale.value,
-          showWatermark: showWatermark.value,
-          enableGlow: enableGlow.value,
-          enableAnimations: enableAnimations.value
-        })
-      )
+      localStorage.setItem(PREFS_KEY, serialized)
     } catch {
       // ignore storage errors
     }
+    writePrefsCookie(serialized)
   }
 
   function setPalette(next) {

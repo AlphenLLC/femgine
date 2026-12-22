@@ -8,7 +8,9 @@ const localChannel =
 let activeChannel = null
 let activeEventId = null
 let isSubscribed = false
+let idleDisconnectTimer = null
 const listeners = new Map() // topic -> Set<fn>
+const coalescedTimers = new Map() // key -> timeoutId
 
 function dispatchLocal(topic, payload) {
   const set = listeners.get(topic)
@@ -33,6 +35,10 @@ if (localChannel) {
 
 export function ensureRealtimeBus(eventId) {
   const targetId = eventId || 'default'
+  if (idleDisconnectTimer) {
+    clearTimeout(idleDisconnectTimer)
+    idleDisconnectTimer = null
+  }
   if (!isSupabaseConfigured || !supabase) {
     activeEventId = targetId
     return
@@ -72,6 +78,10 @@ export function ensureRealtimeBus(eventId) {
 }
 
 export function reconnectRealtimeBusIfNeeded(eventId) {
+  if (idleDisconnectTimer) {
+    clearTimeout(idleDisconnectTimer)
+    idleDisconnectTimer = null
+  }
   const targetId = eventId || activeEventId || 'default'
   if (!isSupabaseConfigured || !supabase) return
   if (!activeChannel || !isSubscribed || activeEventId !== targetId) {
@@ -82,6 +92,19 @@ export function reconnectRealtimeBusIfNeeded(eventId) {
     }
     ensureRealtimeBus(targetId)
   }
+}
+
+// Sekme 25 sn'den uzun süre arka planda kalırsa genel dinleyici bağlantısını kapatarak eşzamanlı bağlantı kotasını korur
+export function scheduleIdleRealtimeDisconnect(delayMs = 25000) {
+  if (idleDisconnectTimer) clearTimeout(idleDisconnectTimer)
+  idleDisconnectTimer = setTimeout(() => {
+    idleDisconnectTimer = null
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && activeChannel && supabase) {
+      supabase.removeChannel(activeChannel)
+      activeChannel = null
+      isSubscribed = false
+    }
+  }, delayMs)
 }
 
 export function onRealtimeTopic(eventId, topic, handler) {
@@ -116,7 +139,6 @@ export async function broadcastPing(eventId, topic, data = {}) {
 
   ensureRealtimeBus(targetId)
 
-  // Kanal henüz hazır değilse kısa süre bekle (en fazla 600ms)
   if (!isSubscribed) {
     await new Promise((r) => setTimeout(r, 250))
   }
@@ -136,8 +158,20 @@ export async function broadcastPing(eventId, topic, data = {}) {
   }
 }
 
-// 400 katılımcının aynı milisaniyede DB'ye yüklenmesini önleyen küçük rastgele gecikme (jitter)
-export function withJitter(fn, minMs = 120, maxMs = 550) {
-  const delay = minMs + Math.floor(Math.random() * (maxMs - minMs))
+// Coalesced Jitter: aynı konu için saniyeler içinde onlarca ping gelse bile (ör. anket oylama fırtınası)
+// her cihazda tek bir DB yenilemesine birleştirir (%95'e varan sorgu/egress tasarrufu)
+export function withJitter(fn, minMs = 250, maxMs = 950, coalesceKey = '') {
+  if (coalesceKey) {
+    if (coalescedTimers.has(coalesceKey)) return
+    const delay = minMs + Math.floor(Math.random() * Math.max(1, maxMs - minMs))
+    const id = setTimeout(() => {
+      coalescedTimers.delete(coalesceKey)
+      fn()
+    }, delay)
+    coalescedTimers.set(coalesceKey, id)
+    return
+  }
+
+  const delay = minMs + Math.floor(Math.random() * Math.max(1, maxMs - minMs))
   setTimeout(fn, delay)
 }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch, nextTick } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUiStore } from '@/stores/uiStore'
 import { useSessionStore } from '@/stores/sessionStore'
@@ -8,6 +8,7 @@ import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
 import { useI18n } from '@/i18n'
 import StatusBar from '@/components/StatusBar.vue'
 import ZuneWatermark from '@/components/ZuneWatermark.vue'
+import MetroPivotBar from '@/components/MetroPivotBar.vue'
 import MediaDrawer from '@/components/MediaDrawer.vue'
 import LockScreen from '@/components/LockScreen.vue'
 import AppleInstallPrompt from '@/components/AppleInstallPrompt.vue'
@@ -42,7 +43,20 @@ const program = useProgramStore()
 const queue = useOfflineQueueStore()
 const { t } = useI18n()
 
-const navRef = ref(null)
+function secondaryLabel(view) {
+  if (view.key === 'nabiz' && program.pulseConfig.certificate_enabled) {
+    return t('pivot.nabizWithCert')
+  }
+  return t(view.labelKey)
+}
+
+function secondaryDesc(view) {
+  if (view.key === 'nabiz' && program.pulseConfig.certificate_enabled) {
+    return t('pivot.nabizDescWithCert')
+  }
+  return t(view.descKey)
+}
+
 const isMenuOpen = ref(false)
 const launchingKey = ref('')
 const pivotSlideName = ref('metro-pivot-next')
@@ -50,8 +64,56 @@ const turnstileName = ref('wp-turnstile-forward')
 let swipeStartX = 0
 let swipeStartY = 0
 
+// Ekran açıkken 1 dakika boyunca etkileşim olmazsa kilit ekranını otomatik aç
+const IDLE_LOCK_MS = 60_000
+let idleLockTimer = null
+
+function clearIdleLockTimer() {
+  if (idleLockTimer) {
+    clearTimeout(idleLockTimer)
+    idleLockTimer = null
+  }
+}
+
+function scheduleIdleLock() {
+  clearIdleLockTimer()
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return
+  if (ui.isLocked || ui.isTutorialOpen) return
+
+  idleLockTimer = setTimeout(() => {
+    if (document.visibilityState !== 'visible') return
+    if (ui.isLocked || ui.isTutorialOpen) return
+    // Parlak QR okutma katmanı açıkken ekranı kilitleme
+    if (document.querySelector('.bright-overlay')) {
+      scheduleIdleLock()
+      return
+    }
+    ui.openLockScreen()
+  }, IDLE_LOCK_MS)
+}
+
+function handleIdleActivity() {
+  if (ui.isLocked || ui.isTutorialOpen) return
+  scheduleIdleLock()
+}
+
+function handleIdleVisibility() {
+  if (document.visibilityState === 'visible') {
+    scheduleIdleLock()
+  } else {
+    clearIdleLockTimer()
+  }
+}
+
 const visiblePrimaryPivots = computed(() =>
   PRIMARY_PIVOTS.filter((p) => program.isModuleEnabled(p.key))
+)
+
+const primaryPivotItems = computed(() =>
+  visiblePrimaryPivots.value.map((p) => ({
+    key: p.key,
+    label: t(p.labelKey)
+  }))
 )
 
 const visibleSecondaryViews = computed(() =>
@@ -73,7 +135,7 @@ const currentPrimaryPivot = computed(
 
 const panoramaLabel = computed(() => {
   if (isMenuOpen.value) return t('panorama.menu')
-  if (activeSecondaryView.value) return t(activeSecondaryView.value.labelKey)
+  if (activeSecondaryView.value) return secondaryLabel(activeSecondaryView.value)
   return t('panorama.main')
 })
 
@@ -82,20 +144,6 @@ const screenLayerKey = computed(() => {
   if (isMenuOpen.value) return 'screen-menu'
   if (activeSecondaryView.value) return `screen-sub-${activeSecondaryView.value.key}`
   return 'screen-primary'
-})
-
-// İnce Zune gradyan çubuğu: aktif menü eleman sayısı boyunca tam 0% -> 100% siklus yapar
-const accentBarStyle = computed(() => {
-  const count = Math.max(1, visiblePrimaryPivots.value.length)
-  if (activeSecondaryView.value) {
-    return { width: '72px', transform: 'translate3d(0, 0, 0)' }
-  }
-  const slotWidthPct = 100 / count
-  const leftOffset = activePrimaryIndex.value * 100
-  return {
-    width: `${slotWidthPct}%`,
-    transform: `translate3d(${leftOffset}%, 0, 0)`
-  }
 })
 
 function toggleMenu() {
@@ -131,11 +179,6 @@ function selectView(key, event) {
   }
   isMenuOpen.value = false
   ui.setActivePivot(key)
-  nextTick(() => {
-    const activeBtn = navRef.value?.querySelector(`[data-pivot="${key}"]`)
-    // Seçilen sekme ekrandaysa olduğu yerde kalır, yalnızca dışarıda kaldıysa yumuşakça görünür alana getirilir
-    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' })
-  })
 }
 
 async function handleQueueTap() {
@@ -194,10 +237,28 @@ watch(
   { deep: true }
 )
 
+watch(
+  [() => ui.isLocked, () => ui.isTutorialOpen],
+  ([locked, tutorialOpen]) => {
+    if (locked || tutorialOpen) {
+      clearIdleLockTimer()
+    } else {
+      scheduleIdleLock()
+    }
+  }
+)
+
 onMounted(async () => {
   if (!program.isModuleEnabled(ui.activePivot)) {
     ui.setActivePivot(visiblePrimaryPivots.value[0]?.key || 'ayarlar')
   }
+
+  const idleEvents = ['pointerdown', 'touchstart', 'keydown', 'scroll', 'wheel', 'input']
+  for (const evt of idleEvents) {
+    window.addEventListener(evt, handleIdleActivity, { passive: true })
+  }
+  document.addEventListener('visibilitychange', handleIdleVisibility)
+  scheduleIdleLock()
 
   const tokenFromUrl = route.query?.token
   if (typeof tokenFromUrl === 'string' && tokenFromUrl.trim()) {
@@ -210,6 +271,15 @@ onMounted(async () => {
   } else if (session.attendeeToken) {
     await session.refreshRegistration()
   }
+})
+
+onUnmounted(() => {
+  clearIdleLockTimer()
+  const idleEvents = ['pointerdown', 'touchstart', 'keydown', 'scroll', 'wheel', 'input']
+  for (const evt of idleEvents) {
+    window.removeEventListener(evt, handleIdleActivity)
+  }
+  document.removeEventListener('visibilitychange', handleIdleVisibility)
 })
 </script>
 
@@ -298,8 +368,8 @@ onMounted(async () => {
                 }"
                 @click.stop="selectView(sec.key, $event)"
               >
-                <strong class="zune-pivot-title">{{ t(sec.labelKey) }}</strong>
-                <span>{{ t(sec.descKey) }}</span>
+                <strong class="zune-pivot-title">{{ secondaryLabel(sec) }}</strong>
+                <span>{{ secondaryDesc(sec) }}</span>
               </button>
             </div>
 
@@ -316,10 +386,10 @@ onMounted(async () => {
             </div>
           </nav>
 
-          <!-- 2) Ayrı İkincil Ekran (destek / nabız / ayarlar) — Zune panorama başlığı tek başlık olarak kalır -->
+          <!-- 2) Ayrı İkincil Ekran (destek / geri bildirim / ayarlar) — Zune panorama başlığı tek başlık olarak kalır -->
           <div v-else-if="activeSecondaryView" :key="screenLayerKey" class="subpage-wrap">
             <header v-if="!ui.showWatermark" class="subpage-header">
-              <h1 class="subpage-header__title">{{ t(activeSecondaryView.labelKey) }}</h1>
+              <h1 class="subpage-header__title">{{ secondaryLabel(activeSecondaryView) }}</h1>
             </header>
 
             <main class="pivot-stage pivot-stage--subpage metro-subpage-feather">
@@ -327,32 +397,14 @@ onMounted(async () => {
             </main>
           </div>
 
-          <!-- 3) Ana Ekran Yatay Zune Pivotu (Zune yatay yönlü kayma animasyonu) -->
+          <!-- 3) Ana Ekran Yatay Metro Pivotu -->
           <div v-else :key="screenLayerKey" class="primary-wrap">
-            <header class="pivot-header" @click="ui.moveGlowFromEvent">
-              <nav
-                v-if="visiblePrimaryPivots.length > 0"
-                ref="navRef"
-                class="pivot-nav"
-                aria-label="Aktif etkinlik modülleri"
-              >
-                <button
-                  v-for="item in visiblePrimaryPivots"
-                  :key="item.key"
-                  type="button"
-                  class="pivot-nav__item"
-                  :class="{ 'is-active': item.key === currentPrimaryPivot?.key }"
-                  :data-pivot="item.key"
-                  @click.stop="selectView(item.key, $event)"
-                >
-                  {{ t(item.labelKey) }}
-                </button>
-              </nav>
-
-              <div class="zune-accent-track" aria-hidden="true">
-                <div class="zune-accent-bar" :style="accentBarStyle" />
-              </div>
-            </header>
+            <MetroPivotBar
+              :items="primaryPivotItems"
+              :active-key="currentPrimaryPivot?.key || ''"
+              aria-label="Aktif etkinlik modülleri"
+              @select="selectView"
+            />
 
             <main
               class="pivot-stage pivot-stage--clip"
@@ -454,61 +506,6 @@ onMounted(async () => {
   &:hover {
     color: var(--accent-bright);
   }
-}
-
-// Dışa taşan yatay pivot barı (tüm geçiş animasyonları _motion.scss üzerinden ortak yönetilir)
-.pivot-header {
-  margin-bottom: 1.45rem;
-}
-
-.pivot-nav {
-  display: flex;
-  align-items: baseline;
-  gap: 1.35rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 0.15rem 2.5rem 0.6rem 1.15rem;
-  scroll-padding-left: 1.15rem;
-  -webkit-overflow-scrolling: touch;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-.pivot-nav__item {
-  flex: 0 0 auto;
-  font-family: 'Segoe UI', 'Selawik', 'Open Sans', sans-serif;
-  font-size: clamp(1.38rem, 5.2vw, 1.75rem);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: -0.015em;
-  color: var(--text-dim);
-  transition: color 0.16s var(--ease-zune);
-  white-space: nowrap;
-
-  &:hover {
-    color: rgba(255, 255, 255, 0.65);
-  }
-
-  &.is-active {
-    color: var(--text-primary);
-  }
-}
-
-.zune-accent-track {
-  position: relative;
-  margin: 0 1.15rem;
-  height: 3px;
-  background: var(--hairline-soft);
-  overflow: hidden;
-}
-
-.zune-accent-bar {
-  height: 100%;
-  background: var(--accent-gradient);
-  transition: transform 0.42s var(--ease-zune), width 0.32s var(--ease-zune);
-  will-change: transform;
 }
 
 .subpage-header {

@@ -1,17 +1,26 @@
 <script setup>
-import { ref, watch, onUnmounted } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { fetchRegistrationByToken, verifyQrCheckin, claimMealCoupon } from '@/services/qrService'
+import { useProgramStore } from '@/stores/programStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
 import { useUiStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
 
 const AUTO_APPROVE_KEY = 'medab_staff_qr_auto_approve_v1'
 
+const program = useProgramStore()
 const queue = useOfflineQueueStore()
 const ui = useUiStore()
 const { t } = useI18n()
 
+const mealEnabled = computed(() => program.isModuleEnabled('yemek'))
 const scanMode = ref('checkin') // 'checkin' | 'meal'
+
+watch(mealEnabled, (enabled) => {
+  if (!enabled && scanMode.value === 'meal') {
+    scanMode.value = 'checkin'
+  }
+})
 const autoApprove = ref(
   typeof localStorage !== 'undefined' && localStorage.getItem(AUTO_APPROVE_KEY) === 'true'
 )
@@ -267,7 +276,7 @@ onUnmounted(stopCamera)
 
 <template>
   <section class="staff-scanner">
-    <div class="scanner-modes">
+    <div v-if="mealEnabled" class="scanner-modes">
       <button
         type="button"
         class="mode-tile"
@@ -287,23 +296,6 @@ onUnmounted(stopCamera)
         <span>{{ t('staff.scanMealSub') }}</span>
       </button>
     </div>
-
-    <!-- Onay modu seçici (Otomatik Onay vs Kişi Doğrulama Ekranı) -->
-    <button
-      type="button"
-      class="auto-row"
-      @click="autoApprove = !autoApprove"
-    >
-      <span>
-        <strong>{{ t('staff.autoApprove') }}</strong>
-        <small>
-          {{ autoApprove ? t('staff.autoApproveOn') : t('staff.autoApproveOff') }}
-        </small>
-      </span>
-      <span class="zune-switch" :class="{ 'is-on': autoApprove }">
-        <span class="zune-switch__thumb" />
-      </span>
-    </button>
 
     <div class="scanner-controls">
       <button
@@ -328,7 +320,7 @@ onUnmounted(stopCamera)
         v-model="manualCode"
         class="zune-input zune-num"
         type="text"
-        :placeholder="scanMode === 'checkin' ? 'MEDAB-CHK-1001 okut veya yaz...' : 'MEDAB-MEAL-1001 okut veya yaz...'"
+        :placeholder="scanMode === 'checkin' ? t('staff.scanPlaceholderCheckin') : t('staff.scanPlaceholderMeal')"
         autocomplete="off"
       />
       <button
@@ -353,10 +345,27 @@ onUnmounted(stopCamera)
       </div>
       <strong>{{ lastResult.message }}</strong>
       <div v-if="lastResult.registration" class="result-line__reg">
-        {{ lastResult.registration.full_name }} · {{ lastResult.registration.group_label || 'Katılımcı' }} ·
-        Koltuk {{ lastResult.registration.seat_label || '—' }}
+        {{ lastResult.registration.full_name }} · {{ lastResult.registration.group_label || 'Katılımcı' }}
       </div>
     </div>
+
+    <!-- İkincil ayar: Otomatik Onay vs Kişi Doğrulama Ekranı -->
+    <div class="zune-rule" />
+    <button
+      type="button"
+      class="auto-row"
+      @click="autoApprove = !autoApprove"
+    >
+      <span>
+        <strong>{{ t('staff.autoApprove') }}</strong>
+        <small>
+          {{ autoApprove ? t('staff.autoApproveOn') : t('staff.autoApproveOff') }}
+        </small>
+      </span>
+      <span class="zune-switch" :class="{ 'is-on': autoApprove }">
+        <span class="zune-switch__thumb" />
+      </span>
+    </button>
 
     <!-- ZUNE HD KİŞİ DOĞRULAMA & ONAY EKRANI -->
     <transition :name="ui.enableAnimations ? 'metro-swivel' : ''">
@@ -385,8 +394,8 @@ onUnmounted(stopCamera)
 
             <div class="zune-confirm__specs">
               <div>
-                <span class="zune-label">salon / koltuk</span>
-                <strong class="zune-confirm__val">{{ pendingConfirm.registration.seat_label || 'Ana Salon' }}</strong>
+                <span class="zune-label">{{ t('badge.seatLabel') }}</span>
+                <strong class="zune-confirm__val">{{ pendingConfirm.registration.seat_label || t('badge.freeSeating') }}</strong>
               </div>
               <div>
                 <span class="zune-label">okutulan kod</span>

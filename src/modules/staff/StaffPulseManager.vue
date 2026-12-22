@@ -1,11 +1,13 @@
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
   fetchPulseQuestions,
   createPulseQuestion,
   updatePulseQuestion,
   deletePulseQuestion,
   fetchPulseAnswers,
+  fetchEventFeedback,
+  deleteEventFeedback,
   subscribePulseQuestions
 } from '@/services/supportService'
 import { useProgramStore } from '@/stores/programStore'
@@ -14,34 +16,27 @@ import { useI18n } from '@/i18n'
 
 const program = useProgramStore()
 const ui = useUiStore()
-const { locale } = useI18n()
+const { t, locale, dateLocale } = useI18n()
 
-// Katılım / Sertifika Koşulları Taslağı
-const configDraft = ref({ ...program.pulseConfig })
-const savingConfig = ref(false)
+const activePane = ref('send') // 'send' | 'inbox'
+const questionFormOpen = ref(true)
 
-// Özel Nabız Sorusu Oluşturma
+// Özel Geri Bildirim Sorusu Oluşturma
 const questionType = ref('rating_5') // 'rating_5' | 'open_text' | 'single_choice'
 const promptInput = ref('')
 const choiceOptions = ref(['', '', ''])
 const isRequired = ref(false)
 const creating = ref(false)
 
-// Liste & Yanıtlar
+// Liste, Yanıtlar & Genel Geri Bildirimler
 const questions = ref([])
 const answers = ref([])
+const feedbacks = ref([])
 const expandedId = ref(null)
 const confirmDeleteId = ref(null)
+const confirmDeleteFeedbackId = ref(null)
 
 let unsub = null
-
-watch(
-  () => program.pulseConfig,
-  (val) => {
-    configDraft.value = { ...val }
-  },
-  { deep: true }
-)
 
 const answersByQuestion = computed(() => {
   const map = {}
@@ -72,23 +67,6 @@ function averageRating(questionId) {
   return avg.toFixed(1)
 }
 
-function stepNumber(field, delta) {
-  const current = Number(configDraft.value[field] || 0)
-  configDraft.value[field] = Math.max(0, Math.min(10, current + delta))
-}
-
-async function handleSaveConfig() {
-  savingConfig.value = true
-  try {
-    await program.savePulseConfig(configDraft.value)
-    ui.showToast('katılım ve sertifika koşulları güncellendi', 'success')
-  } catch (err) {
-    ui.showToast(err?.message || 'koşullar kaydedilemedi', 'error')
-  } finally {
-    savingConfig.value = false
-  }
-}
-
 function addChoiceOption() {
   if (choiceOptions.value.length < 6) {
     choiceOptions.value.push('')
@@ -107,8 +85,14 @@ async function handleCreateQuestion() {
     promptInput.value = ''
     choiceOptions.value = ['', '', '']
     isRequired.value = false
+    questionFormOpen.value = false
     await loadAll()
-    ui.showToast('yeni nabız sorusu eklendi', 'success')
+    ui.showToast(
+      locale.value === 'en'
+        ? 'feedback prompt published to attendees'
+        : 'geri bildirim katılımcılara gönderildi',
+      'success'
+    )
   } catch (err) {
     ui.showToast(err?.message || 'soru eklenemedi', 'error')
   } finally {
@@ -135,22 +119,54 @@ async function handleDeleteQuestion(q) {
     await deletePulseQuestion(q.id)
     confirmDeleteId.value = null
     await loadAll()
-    ui.showToast('nabız sorusu silindi', 'info')
+    ui.showToast('geri bildirim sorusu silindi', 'info')
   } catch (err) {
     ui.showToast(err?.message || 'soru silinemedi', 'error')
   }
 }
 
+async function handleDeleteFeedback(fb) {
+  if (confirmDeleteFeedbackId.value !== fb.id) {
+    confirmDeleteFeedbackId.value = fb.id
+    return
+  }
+  try {
+    await deleteEventFeedback(fb.id)
+    confirmDeleteFeedbackId.value = null
+    feedbacks.value = feedbacks.value.filter((item) => item.id !== fb.id)
+    ui.showToast('geri bildirim silindi', 'info')
+  } catch (err) {
+    ui.showToast(err?.message || 'geri bildirim silinemedi', 'error')
+  }
+}
+
+function formatTime(iso) {
+  if (!iso) return ''
+  try {
+    return new Date(iso).toLocaleTimeString(dateLocale.value, {
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  } catch {
+    return ''
+  }
+}
+
 async function loadAll() {
   try {
-    const [qs, ans] = await Promise.all([
+    const [qs, ans, fbs] = await Promise.all([
       fetchPulseQuestions(program.event?.id, { includeAll: true }),
-      fetchPulseAnswers(program.event?.id)
+      fetchPulseAnswers(program.event?.id),
+      fetchEventFeedback(program.event?.id)
     ])
     questions.value = qs
     answers.value = ans
+    feedbacks.value = fbs
+    if (qs.length > 0 && !promptInput.value.trim()) {
+      questionFormOpen.value = false
+    }
   } catch (err) {
-    ui.showToast(err?.message || 'nabız verileri yüklenemedi', 'error')
+    ui.showToast(err?.message || 'geri bildirim verileri yüklenemedi', 'error')
   }
 }
 
@@ -166,184 +182,176 @@ onUnmounted(() => {
 
 <template>
   <section class="staff-pulse">
-    <!-- 1. Katılım & Sertifika Koşulları -->
-    <div class="pulse-section">
+    <!-- Geri Bildirim Merkezi: Gönderilenler & Oluştur | Gelen Yorumlar -->
+    <div class="zune-tabs">
+      <button
+        type="button"
+        class="zune-tab zune-num"
+        :class="{ 'is-active': activePane === 'send' }"
+        @click="activePane = 'send'"
+      >
+        {{ locale === 'en' ? `send feedback (${questions.length})` : `geri bildirim gönder (${questions.length})` }}
+      </button>
+      <button
+        type="button"
+        class="zune-tab zune-num"
+        :class="{ 'is-active': activePane === 'inbox' }"
+        @click="activePane = 'inbox'"
+      >
+        {{ locale === 'en' ? `attendee notes (${feedbacks.length})` : `gelen yorumlar (${feedbacks.length})` }}
+      </button>
+    </div>
+
+    <!-- 1. Gelen Serbest Katılımcı Yorumları -->
+    <div v-if="activePane === 'inbox'" class="pulse-section">
       <div class="pulse-section__head">
-        <div>
-          <h3 class="zune-subhead">
-            {{ locale === 'en' ? 'attendance & certificate requirements' : 'katılım ve sertifika koşulları' }}
-          </h3>
-          <p class="pulse-desc">
-            {{ locale === 'en'
-              ? 'Choose which steps determine an attendee certificate completion percentage.'
-              : 'Katılımcıların sertifika tamamlama durumunun hangi adımlara göre hesaplanacağını buradan belirleyin.' }}
-          </p>
-        </div>
-        <button
-          type="button"
-          class="zune-btn zune-btn--primary zune-btn--sm"
-          :disabled="savingConfig"
-          @click="handleSaveConfig"
-        >
-          {{ savingConfig ? '...' : locale === 'en' ? 'save requirements' : 'koşulları kaydet' }}
+        <h3 class="zune-subhead">
+          {{ locale === 'en' ? `general feedback (${feedbacks.length})` : `gelen genel geri bildirimler (${feedbacks.length})` }}
+        </h3>
+        <button type="button" class="zune-action zune-action--muted" @click="loadAll">
+          {{ t('common.refresh') }}
         </button>
       </div>
 
-      <div class="cfg-list">
-        <button
-          type="button"
-          class="cfg-row"
-          @click="configDraft.show_certificate_card = !configDraft.show_certificate_card"
-        >
-          <span>
-            <strong>{{ locale === 'en' ? 'show attendance & certificate card' : 'katılım ve sertifika kartını göster' }}</strong>
-            <small>{{ locale === 'en' ? 'Displays certificate progress at the top of the pulse screen.' : 'Kapatırsanız katılımcılar yalnızca nabız sorularını görür.' }}</small>
-          </span>
-          <span class="zune-switch" :class="{ 'is-on': configDraft.show_certificate_card }">
-            <span class="zune-switch__thumb" />
-          </span>
-        </button>
+      <div v-if="feedbacks.length === 0" class="zune-empty">
+        <strong>{{ locale === 'en' ? 'no general feedback yet' : 'henüz genel geri bildirim gelmedi' }}</strong>
+        {{ locale === 'en'
+          ? 'Feedback sent by attendees from the Feedback screen will appear here live.'
+          : 'Katılımcıların Geri Bildirim ekranından gönderdiği notlar burada anlık olarak görünür.' }}
+      </div>
 
-        <button
-          type="button"
-          class="cfg-row"
-          @click="configDraft.require_checkin = !configDraft.require_checkin"
-        >
-          <span>
-            <strong>{{ locale === 'en' ? 'entrance QR check-in' : 'kapı qr giriş yoklaması' }}</strong>
-            <small>{{ locale === 'en' ? 'Completed when the attendee badge QR is verified at entry.' : 'Yaka kartı kapıda onaylandığında bu adım tamamlanmış sayılır.' }}</small>
-          </span>
-          <span class="zune-switch" :class="{ 'is-on': configDraft.require_checkin }">
-            <span class="zune-switch__thumb" />
-          </span>
-        </button>
+      <div v-else class="q-list">
+        <article v-for="fb in feedbacks" :key="fb.id" class="q-row">
+          <div class="q-row__top">
+            <div class="q-row__meta">
+              <span class="fb-sender">{{ fb.sender_name || fb.voter_token }}</span>
+              <span class="zune-tag" :class="fb.is_anonymous ? 'zune-tag--warn' : ''">
+                {{ fb.is_anonymous ? t('staff.modQaAnonYes') : t('staff.modQaAnonNo') }}
+              </span>
+              <span v-if="fb.rating != null" class="zune-tag zune-tag--ok zune-num">
+                {{ fb.rating }}/5
+              </span>
+              <span class="zune-label zune-num">{{ formatTime(fb.created_at) }}</span>
+            </div>
 
-        <button
-          type="button"
-          class="cfg-row"
-          @click="configDraft.require_meal = !configDraft.require_meal"
-        >
-          <span>
-            <strong>{{ locale === 'en' ? 'meal / refreshment check-in' : 'yemek / ikram yoklaması' }}</strong>
-            <small>{{ locale === 'en' ? 'Includes meal pass redemption in attendance progress.' : 'Yemek kuponu kullanımı da katılım adımlarına eklenir.' }}</small>
-          </span>
-          <span class="zune-switch" :class="{ 'is-on': configDraft.require_meal }">
-            <span class="zune-switch__thumb" />
-          </span>
-        </button>
-
-        <div class="cfg-row cfg-row--static">
-          <span>
-            <strong>{{ locale === 'en' ? 'minimum session ratings' : 'en az oturum değerlendirmesi' }}</strong>
-            <small>{{ locale === 'en' ? 'Number of sessions to rate (0 disables this requirement).' : 'Katılımcının kaç oturumu puanlaması gerektiğini seçin (0 ise aranmaz).' }}</small>
-          </span>
-          <div class="stepper">
-            <button type="button" class="stepper-btn" @click="stepNumber('min_session_ratings', -1)">−</button>
-            <span class="stepper-val zune-num">{{ configDraft.min_session_ratings }}</span>
-            <button type="button" class="stepper-btn" @click="stepNumber('min_session_ratings', 1)">+</button>
+            <div class="q-row__actions">
+              <button
+                type="button"
+                class="zune-action zune-action--danger"
+                @click="handleDeleteFeedback(fb)"
+              >
+                {{ confirmDeleteFeedbackId === fb.id ? t('common.confirmDelete') : t('common.delete') }}
+              </button>
+              <button
+                v-if="confirmDeleteFeedbackId === fb.id"
+                type="button"
+                class="zune-action zune-action--muted"
+                @click="confirmDeleteFeedbackId = null"
+              >
+                {{ t('common.cancel') }}
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div class="cfg-row cfg-row--static">
-          <span>
-            <strong>{{ locale === 'en' ? 'minimum pulse question answers' : 'en az nabız sorusu yanıtı' }}</strong>
-            <small>{{ locale === 'en' ? 'Number of custom pulse questions to answer (0 = optional).' : 'Eklediğiniz özel sorulardan kaçının yanıtlanması gerektiğini seçin (0 ise isteğe bağlı).' }}</small>
-          </span>
-          <div class="stepper">
-            <button type="button" class="stepper-btn" @click="stepNumber('min_custom_responses', -1)">−</button>
-            <span class="stepper-val zune-num">{{ configDraft.min_custom_responses }}</span>
-            <button type="button" class="stepper-btn" @click="stepNumber('min_custom_responses', 1)">+</button>
-          </div>
-        </div>
+          <p class="fb-body">{{ fb.body }}</p>
+        </article>
       </div>
     </div>
 
-    <div class="zune-rule" />
-
-    <!-- 2. Özel Nabız Sorusu Ekle -->
-    <form class="pulse-section" @submit.prevent="handleCreateQuestion">
-      <h3 class="zune-subhead">{{ locale === 'en' ? 'add pulse question' : 'nabız ekranına soru ekle' }}</h3>
-
-      <div class="zune-tabs">
-        <button
-          type="button"
-          class="zune-tab"
-          :class="{ 'is-active': questionType === 'rating_5' }"
-          @click="questionType = 'rating_5'"
-        >
-          {{ locale === 'en' ? '5-point rating' : "5'li puanlı soru" }}
-        </button>
-        <button
-          type="button"
-          class="zune-tab"
-          :class="{ 'is-active': questionType === 'open_text' }"
-          @click="questionType = 'open_text'"
-        >
-          {{ locale === 'en' ? 'open text' : 'açık uçlu soru' }}
-        </button>
-        <button
-          type="button"
-          class="zune-tab"
-          :class="{ 'is-active': questionType === 'single_choice' }"
-          @click="questionType = 'single_choice'"
-        >
-          {{ locale === 'en' ? 'multiple choice' : 'seçenekli soru' }}
-        </button>
+    <!-- 2. Geri Bildirim Oluştur, Gönder & Yanıtları Gör -->
+    <div v-else class="pulse-section">
+      <div class="pulse-section__head">
+        <h3 class="zune-subhead">
+          {{ locale === 'en' ? 'create & send to attendees' : 'katılımcılara geri bildirim gönder' }}
+        </h3>
+        <div class="q-row__actions">
+          <button
+            type="button"
+            class="zune-action"
+            @click="questionFormOpen = !questionFormOpen"
+          >
+            {{ questionFormOpen ? t('common.close') : (locale === 'en' ? '+ new feedback' : '+ yeni geri bildirim') }}
+          </button>
+          <button type="button" class="zune-action zune-action--muted" @click="loadAll">
+            {{ t('common.refresh') }}
+          </button>
+        </div>
       </div>
 
-      <input
-        v-model="promptInput"
-        class="zune-input"
-        type="text"
-        maxlength="400"
-        :placeholder="locale === 'en' ? 'Question prompt...' : 'soru metni (ör: etkinliğin genel organizasyonunu nasıl buldunuz?)'"
-        required
-      />
+      <form v-if="questionFormOpen" class="pulse-section" @submit.prevent="handleCreateQuestion">
+        <div class="zune-tabs">
+          <button
+            type="button"
+            class="zune-tab"
+            :class="{ 'is-active': questionType === 'rating_5' }"
+            @click="questionType = 'rating_5'"
+          >
+            {{ locale === 'en' ? '5-point rating' : "5'li puanlı" }}
+          </button>
+          <button
+            type="button"
+            class="zune-tab"
+            :class="{ 'is-active': questionType === 'open_text' }"
+            @click="questionType = 'open_text'"
+          >
+            {{ locale === 'en' ? 'open text' : 'açık uçlu' }}
+          </button>
+          <button
+            type="button"
+            class="zune-tab"
+            :class="{ 'is-active': questionType === 'single_choice' }"
+            @click="questionType = 'single_choice'"
+          >
+            {{ locale === 'en' ? 'multiple choice' : 'seçenekli' }}
+          </button>
+        </div>
 
-      <div v-if="questionType === 'single_choice'" class="choice-inputs">
         <input
-          v-for="(_, idx) in choiceOptions"
-          :key="idx"
-          v-model="choiceOptions[idx]"
+          v-model="promptInput"
           class="zune-input"
           type="text"
-          :placeholder="locale === 'en' ? `option ${idx + 1}` : `seçenek ${idx + 1}`"
+          maxlength="400"
+          :placeholder="locale === 'en' ? 'Feedback prompt (e.g. How was today’s session?)' : 'geri bildirim sorusu (ör: söyleşiyi genel olarak nasıl buldunuz?)'"
+          required
         />
-        <button type="button" class="zune-action zune-action--muted" @click="addChoiceOption">
-          {{ locale === 'en' ? '+ add option' : '+ seçenek ekle' }}
-        </button>
-      </div>
 
-      <div class="create-foot">
-        <button
-          type="button"
-          class="zune-action"
-          :class="{ 'zune-action--muted': !isRequired }"
-          @click="isRequired = !isRequired"
-        >
-          {{ locale === 'en' ? (isRequired ? 'required: yes' : 'required: no') : (isRequired ? 'zorunlu: evet' : 'zorunlu: hayır') }}
-        </button>
+        <div v-if="questionType === 'single_choice'" class="choice-inputs">
+          <input
+            v-for="(_, idx) in choiceOptions"
+            :key="idx"
+            v-model="choiceOptions[idx]"
+            class="zune-input"
+            type="text"
+            :placeholder="locale === 'en' ? `option ${idx + 1}` : `seçenek ${idx + 1}`"
+          />
+          <button type="button" class="zune-action zune-action--muted" @click="addChoiceOption">
+            {{ locale === 'en' ? '+ add option' : '+ seçenek ekle' }}
+          </button>
+        </div>
 
-        <button type="submit" class="zune-btn zune-btn--primary zune-btn--sm" :disabled="creating">
-          {{ creating ? '...' : locale === 'en' ? 'add to pulse' : 'nabıza ekle' }}
-        </button>
-      </div>
-    </form>
+        <div class="create-foot">
+          <button
+            type="button"
+            class="zune-action"
+            :class="{ 'zune-action--muted': !isRequired }"
+            @click="isRequired = !isRequired"
+          >
+            {{ locale === 'en' ? (isRequired ? 'required: yes' : 'required: no') : (isRequired ? 'zorunlu: evet' : 'zorunlu: hayır') }}
+          </button>
 
-    <div class="zune-rule" />
+          <button type="submit" class="zune-btn zune-btn--primary zune-btn--sm" :disabled="creating">
+            {{ creating ? '...' : locale === 'en' ? 'send to attendees' : 'katılımcılara gönder' }}
+          </button>
+        </div>
 
-    <!-- 3. Mevcut Nabız Soruları & Gelen Yanıtlar -->
-    <div class="pulse-section">
-      <div class="pulse-section__head">
-        <h3 class="zune-subhead">ekli nabız soruları ({{ questions.length }})</h3>
-        <button type="button" class="zune-action zune-action--muted" @click="loadAll">
-          yenile
-        </button>
-      </div>
+        <div class="zune-rule" />
+      </form>
 
-      <div v-if="questions.length === 0" class="zune-empty">
-        <strong>henüz özel nabız sorusu eklenmedi</strong>
-        yukarıdan 5'li puanlı, açık uçlu veya seçenekli soru ekleyebilirsiniz.
+      <div v-if="questions.length === 0 && !questionFormOpen" class="zune-empty">
+        <strong>{{ locale === 'en' ? 'no custom feedback questions yet' : 'henüz özel geri bildirim sorusu eklenmedi' }}</strong>
+        {{ locale === 'en'
+          ? 'Tap "+ add question" above to publish a 5-point rating, open text, or choice question.'
+          : 'Yukarıdaki "+ soru ekle" düğmesiyle 5\'li puanlı, açık uçlu veya seçenekli soru yayınlayabilirsiniz.' }}
       </div>
 
       <div v-else class="q-list">
@@ -387,7 +395,7 @@ onUnmounted(() => {
                 class="zune-action zune-action--danger"
                 @click="handleDeleteQuestion(q)"
               >
-                {{ confirmDeleteId === q.id ? 'onayla: sil' : 'sil' }}
+                {{ confirmDeleteId === q.id ? t('common.confirmDelete') : t('common.delete') }}
               </button>
               <button
                 v-if="confirmDeleteId === q.id"
@@ -395,7 +403,7 @@ onUnmounted(() => {
                 class="zune-action zune-action--muted"
                 @click="confirmDeleteId = null"
               >
-                vazgeç
+                {{ t('common.cancel') }}
               </button>
             </div>
           </div>
@@ -438,98 +446,6 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-}
-
-.pulse-desc {
-  margin: 0.25rem 0 0;
-  font-size: 0.86rem;
-  color: var(--text-secondary);
-  max-width: 560px;
-}
-
-.cfg-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.cfg-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.72rem 0;
-  text-align: left;
-  border-bottom: 1px solid var(--hairline-soft);
-
-  strong {
-    display: block;
-    font-size: 1.02rem;
-    font-weight: 300;
-    color: var(--text-primary);
-  }
-
-  small {
-    display: block;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-  }
-
-  &--static {
-    cursor: default;
-  }
-}
-
-.zune-switch {
-  flex-shrink: 0;
-  width: 44px;
-  height: 20px;
-  border: 1.5px solid var(--text-secondary);
-  padding: 2px;
-  display: flex;
-  align-items: center;
-  transition: border-color 0.16s ease, background-color 0.16s ease;
-
-  &.is-on {
-    border-color: var(--accent-bright);
-    background: var(--accent);
-    justify-content: flex-end;
-  }
-}
-
-.zune-switch__thumb {
-  width: 12px;
-  height: 12px;
-  background: #ffffff;
-}
-
-.stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-}
-
-.stepper-btn {
-  width: 32px;
-  height: 32px;
-  border: 1.5px solid var(--hairline);
-  color: var(--text-primary);
-  font-size: 1.05rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  &:hover {
-    border-color: var(--accent-bright);
-    color: var(--accent-bright);
-  }
-}
-
-.stepper-val {
-  min-width: 24px;
-  text-align: center;
-  font-size: 1.15rem;
-  font-weight: 300;
-  color: var(--text-primary);
 }
 
 .choice-inputs {
@@ -603,5 +519,17 @@ onUnmounted(() => {
 
 .ans-item__text {
   color: var(--text-body);
+}
+
+.fb-sender {
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.fb-body {
+  margin: 0.2rem 0 0;
+  font-size: 0.96rem;
+  color: var(--text-body);
+  white-space: pre-wrap;
 }
 </style>

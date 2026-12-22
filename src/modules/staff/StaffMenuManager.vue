@@ -9,11 +9,13 @@ const program = useProgramStore()
 const ui = useUiStore()
 const { t, locale, dateLocale } = useI18n()
 
+const subTab = ref('features') // 'features' | 'tabs' | 'attendance'
+
 const TOP_MODULES = computed(() => [
   {
     key: 'yaka-karti',
     label: t('pivot.yaka-karti'),
-    desc: locale.value === 'en' ? 'Attendee entrance QR code and seat assignment.' : 'katılımcı giriş QR kodu ve koltuk bilgisi'
+    desc: locale.value === 'en' ? 'Attendee entrance QR code and profile details.' : 'katılımcı profil bilgileri ve giriş QR kodu'
   },
   {
     key: 'program',
@@ -33,7 +35,7 @@ const TOP_MODULES = computed(() => [
   {
     key: 'yemek',
     label: t('pivot.yemek'),
-    desc: locale.value === 'en' ? 'Single-use meal QR pass.' : 'tek kullanımlık yemek QR'
+    desc: locale.value === 'en' ? 'Single-use meal QR pass.' : 'tek kullanımlık yemek QR kuponu'
   }
 ])
 
@@ -45,16 +47,57 @@ const MENU_MODULES = computed(() => [
   },
   {
     key: 'nabiz',
-    label: t('pivot.nabiz'),
-    desc: locale.value === 'en' ? 'Session ratings, pulse questions, and certificate status.' : 'oturum sonu puanlama ve sertifika durumu'
+    label: program.pulseConfig.certificate_enabled ? t('pivot.nabizWithCert') : t('pivot.nabiz'),
+    desc: locale.value === 'en'
+      ? 'Attendance status, session ratings, and attendee feedback.'
+      : 'katılım durumu, oturum puanlama ve geri bildirim'
+  }
+])
+
+const FEATURE_TOGGLES = computed(() => [
+  {
+    key: 'certificate_enabled',
+    label: t('staff.featCert'),
+    desc: t('staff.featCertDesc')
+  },
+  {
+    key: 'feedback_enabled',
+    label: t('staff.featFeedback'),
+    desc: t('staff.featFeedbackDesc')
+  },
+  {
+    key: 'profile_qr_enabled',
+    label: t('staff.featProfileQr'),
+    desc: t('staff.featProfileQrDesc')
   }
 ])
 
 const savingKey = ref(null)
+const savingFeatureKey = ref(null)
+const savingAttendance = ref(false)
 const latestChange = ref(null)
 const auditByModule = ref({})
+const attendanceDraft = ref({ ...program.pulseConfig })
+
+const mealEnabled = computed(() => program.isModuleEnabled('yemek'))
+
+watch(
+  () => program.pulseConfig,
+  (val) => {
+    attendanceDraft.value = { ...val }
+  },
+  { deep: true }
+)
+
+function isFeatureEnabled(key) {
+  if (key === 'certificate_enabled') return Boolean(program.pulseConfig.certificate_enabled)
+  return program.pulseConfig[key] !== false
+}
 
 function moduleLabel(key) {
+  if (key === 'nabiz' && program.pulseConfig.certificate_enabled) {
+    return t('pivot.nabizWithCert')
+  }
   const k = `pivot.${key}`
   const val = t(k)
   return val === k ? key : val
@@ -92,18 +135,38 @@ async function loadAudit() {
 }
 
 onMounted(async () => {
-  // Açılışta her zaman sunucudaki güncel enabled_modules ve son düzenleyen bilgisini çek
   await program.loadProgram({ silent: true }).catch(() => {})
   await loadAudit()
 })
 
-// Başka bir görevli menü değiştirdiğinde son düzenleyen bilgisi de canlı yenilensin
 watch(
   () => program.lastUpdatedAt,
   () => {
     loadAudit()
   }
 )
+
+async function toggleFeature(item) {
+  if (savingFeatureKey.value) return
+  savingFeatureKey.value = item.key
+  const wasOn = isFeatureEnabled(item.key)
+  const nextVal = !wasOn
+  try {
+    await program.savePulseConfig({
+      ...program.pulseConfig,
+      [item.key]: nextVal
+    })
+    ui.showToast(
+      wasOn ? `"${item.label}" kapatıldı` : `"${item.label}" açıldı`,
+      'success',
+      2400
+    )
+  } catch (err) {
+    ui.showToast(err?.message || 'özellik ayarı kaydedilemedi', 'error')
+  } finally {
+    savingFeatureKey.value = null
+  }
+}
 
 async function toggleModule(key) {
   if (savingKey.value) return
@@ -137,23 +200,101 @@ async function toggleModule(key) {
     savingKey.value = null
   }
 }
+
+function stepNumber(field, delta) {
+  const current = Number(attendanceDraft.value[field] || 0)
+  attendanceDraft.value[field] = Math.max(0, Math.min(10, current + delta))
+}
+
+async function saveAttendanceRules() {
+  if (savingAttendance.value) return
+  savingAttendance.value = true
+  try {
+    await program.savePulseConfig({
+      ...program.pulseConfig,
+      show_certificate_card: attendanceDraft.value.show_certificate_card,
+      require_checkin: attendanceDraft.value.require_checkin,
+      require_meal: attendanceDraft.value.require_meal,
+      min_session_ratings: attendanceDraft.value.min_session_ratings,
+      min_custom_responses: attendanceDraft.value.min_custom_responses
+    })
+    ui.showToast('katılım koşulları güncellendi', 'success')
+  } catch (err) {
+    ui.showToast(err?.message || 'katılım koşulları kaydedilemedi', 'error')
+  } finally {
+    savingAttendance.value = false
+  }
+}
 </script>
 
 <template>
   <section class="staff-menus">
-    <p class="staff-menus__intro">
-      {{ t('staff.menusIntro') }}
-    </p>
-
-    <!-- Son değişiklik özeti (kimin hangi sekmeyi açıp kapattığı) -->
-    <div v-if="latestChange" class="zune-note staff-menus__last">
-      <strong>{{ t('staff.menusLastChange') }}</strong>
-      <span>
-        {{ moduleLabel(latestChange.module_key) }} · {{ formatAuditEntry(latestChange) }}
-      </span>
+    <!-- 3 sade Metro alt sekmesi: Özellikler | Sekmeler | Katılım -->
+    <div class="zune-tabs">
+      <button
+        type="button"
+        class="zune-tab"
+        :class="{ 'is-active': subTab === 'features' }"
+        @click="subTab = 'features'"
+      >
+        {{ t('staff.menusTabFeatures') }}
+      </button>
+      <button
+        type="button"
+        class="zune-tab"
+        :class="{ 'is-active': subTab === 'tabs' }"
+        @click="subTab = 'tabs'"
+      >
+        {{ t('staff.menusTabTabs') }}
+      </button>
+      <button
+        type="button"
+        class="zune-tab"
+        :class="{ 'is-active': subTab === 'attendance' }"
+        @click="subTab = 'attendance'"
+      >
+        {{ t('staff.menusTabAttendance') }}
+      </button>
     </div>
 
-    <div class="menu-section">
+    <!-- 1. ÖZELLİKLER (Sertifika, Geri Bildirim, Profilde QR) -->
+    <div v-if="subTab === 'features'" class="menu-section">
+      <p class="staff-menus__intro">
+        {{ t('staff.menusIntro') }}
+      </p>
+
+      <div class="menu-rows">
+        <button
+          v-for="feat in FEATURE_TOGGLES"
+          :key="feat.key"
+          type="button"
+          class="menu-toggle-row"
+          :disabled="savingFeatureKey === feat.key"
+          @click="toggleFeature(feat)"
+        >
+          <span>
+            <strong>{{ feat.label }}</strong>
+            <small>{{ feat.desc }}</small>
+          </span>
+          <span
+            class="zune-switch"
+            :class="{ 'is-on': isFeatureEnabled(feat.key) }"
+          >
+            <span class="zune-switch__thumb" />
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. KATILIMCI SEKMELERİ (Üst Sekmeler + Ek Araçlar + Son Değişiklik) -->
+    <div v-else-if="subTab === 'tabs'" class="menu-section">
+      <div v-if="latestChange" class="zune-note staff-menus__last">
+        <strong>{{ t('staff.menusLastChange') }}</strong>
+        <span>
+          {{ moduleLabel(latestChange.module_key) }} · {{ formatAuditEntry(latestChange) }}
+        </span>
+      </div>
+
       <h3 class="zune-subhead">{{ t('staff.menusTop') }}</h3>
       <div class="menu-rows">
         <button
@@ -179,11 +320,9 @@ async function toggleModule(key) {
           </span>
         </button>
       </div>
-    </div>
 
-    <div class="zune-rule" />
+      <div class="zune-rule" />
 
-    <div class="menu-section">
       <h3 class="zune-subhead">{{ t('staff.menusSide') }}</h3>
       <div class="menu-rows">
         <button
@@ -218,6 +357,94 @@ async function toggleModule(key) {
         </div>
       </div>
     </div>
+
+    <!-- 3. KATILIM KOŞULLARI (Tek kaynak — Moderasyon'dan taşındı) -->
+    <div v-else class="menu-section">
+      <div class="attendance-head">
+        <p class="staff-menus__intro">
+          {{ locale === 'en'
+            ? 'Choose which steps count toward attendee completion status.'
+            : 'Katılımcının katılım adımlarının hangi koşullarla tamamlanacağını belirleyin.' }}
+        </p>
+        <button
+          type="button"
+          class="zune-btn zune-btn--primary zune-btn--sm"
+          :disabled="savingAttendance"
+          @click="saveAttendanceRules"
+        >
+          {{ savingAttendance ? '...' : t('common.save') }}
+        </button>
+      </div>
+
+      <div class="menu-rows">
+        <button
+          type="button"
+          class="menu-toggle-row"
+          @click="attendanceDraft.show_certificate_card = !attendanceDraft.show_certificate_card"
+        >
+          <span>
+            <strong>{{ locale === 'en' ? 'show attendance status card' : 'katılım durumu kartını göster' }}</strong>
+            <small>{{ locale === 'en' ? 'Displays completion progress at the top of the feedback screen.' : 'Geri bildirim ekranının en üstünde katılım yüzdesini gösterir.' }}</small>
+          </span>
+          <span class="zune-switch" :class="{ 'is-on': attendanceDraft.show_certificate_card }">
+            <span class="zune-switch__thumb" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="menu-toggle-row"
+          @click="attendanceDraft.require_checkin = !attendanceDraft.require_checkin"
+        >
+          <span>
+            <strong>{{ locale === 'en' ? 'entrance QR check-in' : 'kapı qr giriş yoklaması' }}</strong>
+            <small>{{ locale === 'en' ? 'Completed when check-in is approved at the door.' : 'Kapıda yoklama onaylandığında bu adım tamamlanmış sayılır.' }}</small>
+          </span>
+          <span class="zune-switch" :class="{ 'is-on': attendanceDraft.require_checkin }">
+            <span class="zune-switch__thumb" />
+          </span>
+        </button>
+
+        <button
+          v-if="mealEnabled || attendanceDraft.require_meal"
+          type="button"
+          class="menu-toggle-row"
+          @click="attendanceDraft.require_meal = !attendanceDraft.require_meal"
+        >
+          <span>
+            <strong>{{ locale === 'en' ? 'meal / refreshment check-in' : 'yemek / ikram yoklaması' }}</strong>
+            <small>{{ locale === 'en' ? 'Includes meal pass redemption in attendance progress.' : 'Yemek kuponu kullanımı da katılım adımlarına eklenir.' }}</small>
+          </span>
+          <span class="zune-switch" :class="{ 'is-on': attendanceDraft.require_meal }">
+            <span class="zune-switch__thumb" />
+          </span>
+        </button>
+
+        <div class="menu-toggle-row menu-toggle-row--static">
+          <span>
+            <strong>{{ locale === 'en' ? 'minimum session ratings' : 'en az oturum değerlendirmesi' }}</strong>
+            <small>{{ locale === 'en' ? 'Number of sessions to rate (0 = not required).' : 'Kaç oturumun puanlanması gerektiğini seçin (0 ise aranmaz).' }}</small>
+          </span>
+          <div class="stepper">
+            <button type="button" class="stepper-btn" @click="stepNumber('min_session_ratings', -1)">−</button>
+            <span class="stepper-val zune-num">{{ attendanceDraft.min_session_ratings }}</span>
+            <button type="button" class="stepper-btn" @click="stepNumber('min_session_ratings', 1)">+</button>
+          </div>
+        </div>
+
+        <div class="menu-toggle-row menu-toggle-row--static">
+          <span>
+            <strong>{{ locale === 'en' ? 'minimum feedback question answers' : 'en az geri bildirim sorusu yanıtı' }}</strong>
+            <small>{{ locale === 'en' ? 'Number of custom questions to answer (0 = optional).' : 'Özel sorulardan kaçının yanıtlanması gerektiğini seçin (0 ise isteğe bağlı).' }}</small>
+          </span>
+          <div class="stepper">
+            <button type="button" class="stepper-btn" @click="stepNumber('min_custom_responses', -1)">−</button>
+            <span class="stepper-val zune-num">{{ attendanceDraft.min_custom_responses }}</span>
+            <button type="button" class="stepper-btn" @click="stepNumber('min_custom_responses', 1)">+</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -231,7 +458,7 @@ async function toggleModule(key) {
 
 .staff-menus__intro {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   color: var(--text-body);
 }
 
@@ -242,7 +469,15 @@ async function toggleModule(key) {
 .menu-section {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.65rem;
+}
+
+.attendance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .menu-rows {
@@ -261,7 +496,7 @@ async function toggleModule(key) {
 
   strong {
     display: block;
-    font-size: 1.12rem;
+    font-size: 1.08rem;
     font-weight: 300;
     color: var(--text-primary);
   }
@@ -279,6 +514,10 @@ async function toggleModule(key) {
   &--locked {
     cursor: default;
     opacity: 0.72;
+  }
+
+  &--static {
+    cursor: default;
   }
 }
 
@@ -309,5 +548,35 @@ async function toggleModule(key) {
   width: 14px;
   height: 14px;
   background: #ffffff;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.stepper-btn {
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid var(--hairline);
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &:hover {
+    border-color: var(--accent-bright);
+    color: var(--accent-bright);
+  }
+}
+
+.stepper-val {
+  min-width: 24px;
+  text-align: center;
+  font-size: 1.15rem;
+  font-weight: 300;
+  color: var(--text-primary);
 }
 </style>

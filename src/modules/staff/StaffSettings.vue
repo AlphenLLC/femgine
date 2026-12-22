@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useUiStore } from '@/stores/uiStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useI18n } from '@/i18n'
+import { navigateToAttendee } from '@/config/domains'
 import AppleInstallPrompt from '@/components/AppleInstallPrompt.vue'
 
 const emit = defineEmits(['open-tutorial'])
@@ -13,8 +14,8 @@ const ui = useUiStore()
 const session = useSessionStore()
 const { t, locale, setLocale } = useI18n()
 
-const FEMGINE_VERSION = 'v2.4.0'
-const ADN_VERSION = 'v1.2.0'
+const FEMGINE_VERSION = 'v0.13-beta'
+const ADN_VERSION = 'v0.14-beta'
 
 const PALETTES = computed(() => [
   { key: 'crimson', label: t('settings.palCrimson'), desc: t('settings.palCrimsonDesc'), swatch: '#e51400' },
@@ -24,7 +25,7 @@ const PALETTES = computed(() => [
 ])
 
 function goToAttendeeApp() {
-  router.push('/')
+  navigateToAttendee(router)
 }
 
 async function handleSignOut() {
@@ -153,9 +154,16 @@ async function handleSignOut() {
           <span>{{ t('settings.aboutBackend') }}</span>
           <strong class="zune-num">{{ ADN_VERSION }}</strong>
         </div>
+        <div class="metro-about__item">
+          <span>{{ t('settings.aboutLicenseLabel') }}</span>
+          <strong class="metro-about__license">{{ t('settings.aboutLicenseVal') }}</strong>
+        </div>
       </div>
 
       <p class="metro-about__copy">{{ t('settings.aboutCopyright') }}</p>
+      <p class="metro-about__contact">
+        {{ t('settings.aboutContactPrefix') }}<a href="mailto:alphen@imumedab.com" class="metro-about__mail">alphen@imumedab.com</a>{{ t('settings.aboutContactSuffix') }}
+      </p>
     </footer>
   </section>
 </template>
@@ -358,9 +366,33 @@ async function handleSignOut() {
   }
 }
 
+.metro-about__license {
+  font-size: 0.82rem !important;
+  font-weight: 300 !important;
+  color: var(--text-secondary) !important;
+  line-height: 1.4;
+}
+
 .metro-about__copy {
   margin: 0.45rem 0 0;
   font-size: 0.78rem;
   color: var(--text-secondary);
+}
+
+.metro-about__contact {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.metro-about__mail {
+  color: var(--accent-light);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--accent-bright);
+    text-decoration: underline;
+  }
 }
 </style>

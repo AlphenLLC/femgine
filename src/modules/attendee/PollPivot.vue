@@ -67,11 +67,13 @@ async function handleVote(poll, option) {
     return
   }
   if (poll.is_closed || !poll.is_active) {
-    ui.showToast('bu anket oylamaya kapalı', 'warn')
+    ui.showToast(t('poll.toastClosed'), 'warn')
     return
   }
-  if (votedMap.value[poll.id]) {
-    ui.showToast('bu ankette daha önce oy kullandınız', 'info')
+
+  const prevOptionId = votedMap.value[poll.id]
+  if (prevOptionId === option.id) {
+    ui.showToast(t('poll.toastSameOption'), 'info', 1800)
     return
   }
 
@@ -84,10 +86,16 @@ async function handleVote(poll, option) {
       optionId: option.id,
       voterToken
     })
+    if (prevOptionId) {
+      const prevOpt = (poll.options || []).find((o) => o.id === prevOptionId)
+      if (prevOpt) {
+        prevOpt.vote_count = Math.max(0, (Number(prevOpt.vote_count) || 0) - 1)
+      }
+    }
     option.vote_count = (Number(option.vote_count) || 0) + 1
     saveVoted(poll.id, option.id)
     votingId.value = null
-    ui.showToast('çevrimdışı mod: oyunuz kuyruğa alındı', 'warn')
+    ui.showToast(t('poll.toastQueued'), 'warn')
     return
   }
 
@@ -95,12 +103,15 @@ async function handleVote(poll, option) {
     const res = await castPollVote(poll.id, option.id, voterToken)
     if (res?.ok) {
       saveVoted(poll.id, option.id)
-      ui.showToast(res.message || 'oyunuz kaydedildi', 'success')
+      if (res.status === 'changed') {
+        ui.showToast(t('poll.toastChanged'), 'success')
+      } else if (res.status === 'same_option') {
+        ui.showToast(t('poll.toastSameOption'), 'info', 1800)
+      } else {
+        ui.showToast(t('poll.toastSaved'), 'success')
+      }
       await load({ silent: true })
     } else {
-      if (res?.status === 'already_voted') {
-        saveVoted(poll.id, option.id)
-      }
       ui.showToast(res?.message || 'oy kaydedilemedi', 'warn')
     }
   } catch {
@@ -109,8 +120,15 @@ async function handleVote(poll, option) {
       optionId: option.id,
       voterToken
     })
+    if (prevOptionId) {
+      const prevOpt = (poll.options || []).find((o) => o.id === prevOptionId)
+      if (prevOpt) {
+        prevOpt.vote_count = Math.max(0, (Number(prevOpt.vote_count) || 0) - 1)
+      }
+    }
+    option.vote_count = (Number(option.vote_count) || 0) + 1
     saveVoted(poll.id, option.id)
-    ui.showToast('bağlantı yok: oyunuz çevrimdışı kuyruğa eklendi', 'warn')
+    ui.showToast(t('poll.toastQueued'), 'warn')
   } finally {
     votingId.value = null
   }
@@ -206,8 +224,9 @@ onUnmounted(() => {
           class="poll-opt"
           :class="{
             'is-selected': votedMap[poll.id] === opt.id,
-            'is-locked': Boolean(votedMap[poll.id]) || poll.is_closed
+            'is-locked': poll.is_closed || !poll.is_active
           }"
+          :aria-pressed="votedMap[poll.id] === opt.id"
           :disabled="Boolean(votingId)"
           @click="handleVote(poll, opt)"
         >
@@ -225,7 +244,7 @@ onUnmounted(() => {
       </div>
 
       <p v-if="votedMap[poll.id]" class="poll-item__foot">
-        {{ t('poll.votedFoot') }}
+        {{ poll.is_closed ? t('poll.votedFootClosed') : t('poll.votedFoot') }}
       </p>
     </article>
   </section>

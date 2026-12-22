@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { isSupabaseConfigured } from '@/services/supabaseClient'
-import { fetchRegistrationByToken } from '@/services/qrService'
+import { fetchRegistrationByToken, normalizeAttendeeIdentifier } from '@/services/qrService'
 import {
   getStaffSession,
+  keepStaffSessionAlive,
   signInStaff,
   signOutStaff,
   requestStaffPasswordReset,
@@ -14,6 +15,70 @@ import {
 const TOKEN_KEY = 'medab_attendee_token_v1'
 const VOTER_KEY = 'medab_voter_token_v1'
 const REG_CACHE_KEY = 'medab_registration_cache_v1'
+const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 30 // 30 gün
+
+function readCookie(name) {
+  if (typeof document === 'undefined') return ''
+  try {
+    const prefix = `${name}=`
+    const parts = (document.cookie || '').split(';')
+    for (const part of parts) {
+      const trimmed = part.trim()
+      if (trimmed.startsWith(prefix)) {
+        return decodeURIComponent(trimmed.slice(prefix.length))
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return ''
+}
+
+function writeCookie(name, value, maxAge = SESSION_COOKIE_MAX_AGE) {
+  if (typeof document === 'undefined') return
+  try {
+    const secure = typeof window !== 'undefined' && window.location?.protocol === 'https:' ? '; Secure' : ''
+    document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`
+  } catch {
+    // ignore
+  }
+}
+
+function readStoredAttendeeToken() {
+  let token = ''
+  try {
+    if (typeof localStorage !== 'undefined') {
+      token = localStorage.getItem(TOKEN_KEY) || ''
+    }
+  } catch {
+    // ignore
+  }
+  if (!token) {
+    token = readCookie(TOKEN_KEY)
+    if (token) {
+      try {
+        localStorage.setItem(TOKEN_KEY, token)
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return token
+}
+
+function writeStoredAttendeeToken(token) {
+  const clean = String(token || '').trim()
+  try {
+    if (clean) {
+      localStorage.setItem(TOKEN_KEY, clean)
+    } else {
+      localStorage.removeItem(TOKEN_KEY)
+    }
+  } catch {
+    // ignore
+  }
+  writeCookie(TOKEN_KEY, clean, clean ? SESSION_COOKIE_MAX_AGE : 0)
+}
 
 function getOrCreateVoterToken() {
   try {
@@ -38,10 +103,8 @@ function loadCachedRegistration() {
 }
 
 export const useSessionStore = defineStore('session', () => {
-  // Katılımcı durumu (asla otomatik test kodu seçili gelmez; kullanıcı elle veya ?token= ile girer)
-  const attendeeToken = ref(
-    (typeof localStorage !== 'undefined' && localStorage.getItem(TOKEN_KEY)) || ''
-  )
+  // Katılımcı oturumu çıkış yapılmadıkça localStorage + 30 günlük kalıcı çerez ile korunur
+  const attendeeToken = ref(readStoredAttendeeToken())
   const voterToken = ref(getOrCreateVoterToken())
   const registration = ref(loadCachedRegistration())
   const loadingRegistration = ref(false)
@@ -60,6 +123,9 @@ export const useSessionStore = defineStore('session', () => {
   let unsubAuth = null
 
   const isStaff = computed(() => role.value === 'staff' && Boolean(staffUser.value))
+  const canManageMenus = computed(
+    () => isStaff.value && Boolean(staffProfile.value?.can_manage_menus)
+  )
   const isAttendeeVerified = computed(() => Boolean(registration.value?.checkin_token))
   const effectiveVoterToken = computed(
     () => registration.value?.checkin_token || attendeeToken.value || voterToken.value
@@ -78,9 +144,9 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   async function bindAttendeeToken(token) {
-    const clean = String(token || '').trim().toUpperCase()
+    const clean = normalizeAttendeeIdentifier(token)
     if (!clean) {
-      throw new Error('Lütfen geçerli bir katılımcı QR kodu girin.')
+      throw new Error('Lütfen geçerli bir telefon numarası veya katılımcı kodu girin.')
     }
 
     loadingRegistration.value = true
@@ -91,7 +157,7 @@ export const useSessionStore = defineStore('session', () => {
       }
       attendeeToken.value = reg.checkin_token || clean
       registration.value = reg
-      localStorage.setItem(TOKEN_KEY, attendeeToken.value)
+      writeStoredAttendeeToken(attendeeToken.value)
       persistRegistration(reg)
       return reg
     } finally {
@@ -106,6 +172,7 @@ export const useSessionStore = defineStore('session', () => {
       const reg = await fetchRegistrationByToken(attendeeToken.value)
       if (reg) {
         registration.value = reg
+        writeStoredAttendeeToken(reg.checkin_token || attendeeToken.value)
         persistRegistration(reg)
       }
       return reg
@@ -120,8 +187,8 @@ export const useSessionStore = defineStore('session', () => {
   function clearAttendeeSession() {
     attendeeToken.value = ''
     registration.value = null
+    writeStoredAttendeeToken('')
     try {
-      localStorage.removeItem(TOKEN_KEY)
       localStorage.removeItem(REG_CACHE_KEY)
     } catch {
       // ignore
@@ -159,9 +226,22 @@ export const useSessionStore = defineStore('session', () => {
 
       if (!unsubAuth && isSupabaseConfigured) {
         unsubAuth = onAuthStateChange((next) => {
-          staffUser.value = next.isStaff ? next.user : null
-          staffProfile.value = next.isStaff ? next.profile : null
-          role.value = next.isStaff ? 'staff' : 'attendee'
+          if (next.event === 'SIGNED_OUT') {
+            staffUser.value = null
+            staffProfile.value = null
+            role.value = 'attendee'
+            isPasswordRecovery.value = false
+            return
+          }
+          if (next.isStaff) {
+            staffUser.value = next.user
+            staffProfile.value = next.profile
+            role.value = 'staff'
+          } else if (!next.authenticated) {
+            staffUser.value = null
+            staffProfile.value = null
+            role.value = 'attendee'
+          }
           if (next.isRecovery) {
             isPasswordRecovery.value = true
           }
@@ -169,13 +249,18 @@ export const useSessionStore = defineStore('session', () => {
       }
       return isStaff.value
     } catch {
-      staffUser.value = null
-      staffProfile.value = null
-      role.value = 'attendee'
       authChecked.value = true
-      return false
+      return isStaff.value
     } finally {
       authLoading.value = false
+    }
+  }
+
+  async function refreshStaffSession() {
+    if (!isStaff.value) return
+    const res = await keepStaffSessionAlive()
+    if (res?.isStaff && res.profile) {
+      staffProfile.value = res.profile
     }
   }
 
@@ -242,6 +327,7 @@ export const useSessionStore = defineStore('session', () => {
     staffProfile,
     role,
     isStaff,
+    canManageMenus,
     isAttendeeVerified,
     isPasswordRecovery,
     authChecked,
@@ -252,6 +338,7 @@ export const useSessionStore = defineStore('session', () => {
     applyLiveRegistrationPatch,
     clearAttendeeSession,
     initStaffAuth,
+    refreshStaffSession,
     loginStaff,
     logoutStaff,
     sendPasswordReset,

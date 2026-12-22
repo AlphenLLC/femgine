@@ -2,15 +2,35 @@ import { supabase, isSupabaseConfigured, getActiveEventId } from './supabaseClie
 import { readDemoState, writeDemoState } from './demoData'
 import { broadcastPing, onRealtimeTopic } from './realtimeBus'
 
+// Başında 0 olmadan 10 haneli telefon numarasını veya klasik MEDAB kodunu normalize eder
+export function normalizeAttendeeIdentifier(raw) {
+  const trimmed = String(raw || '').trim()
+  if (!trimmed) return ''
+  if (/^[0-9\s+\-()]+$/.test(trimmed)) {
+    let digits = trimmed.replace(/[^0-9]/g, '')
+    if (digits.length === 12 && digits.startsWith('90')) {
+      digits = digits.slice(2)
+    } else if (digits.length === 13 && digits.startsWith('090')) {
+      digits = digits.slice(3)
+    } else if (digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.slice(1)
+    }
+    return digits
+  }
+  return trimmed.toUpperCase()
+}
+
 export async function fetchRegistrationByToken(token) {
-  const clean = String(token || '').trim()
+  const clean = normalizeAttendeeIdentifier(token)
   if (!clean) return null
 
   if (!isSupabaseConfigured || !supabase) {
     const state = readDemoState()
     return (
       state.registrations.find(
-        (r) => r.checkin_token === clean || r.meal_token === clean
+        (r) =>
+          normalizeAttendeeIdentifier(r.checkin_token) === clean ||
+          normalizeAttendeeIdentifier(r.meal_token) === clean
       ) || null
     )
   }
@@ -23,9 +43,9 @@ export async function fetchRegistrationByToken(token) {
 }
 
 export async function verifyQrCheckin(token) {
-  const clean = String(token || '').trim()
+  const clean = normalizeAttendeeIdentifier(token)
   if (!clean) {
-    return { ok: false, status: 'invalid', message: 'Geçersiz veya boş QR kodu.' }
+    return { ok: false, status: 'invalid', message: 'Geçersiz veya boş QR / telefon kodu.' }
   }
 
   if (!isSupabaseConfigured || !supabase) {
@@ -93,7 +113,7 @@ export async function verifyQrCheckin(token) {
 }
 
 export async function claimMealCoupon(token) {
-  const clean = String(token || '').trim()
+  const clean = normalizeAttendeeIdentifier(token)
   if (!clean) {
     return { ok: false, status: 'invalid', message: 'Geçersiz veya boş yemek kuponu kodu.' }
   }

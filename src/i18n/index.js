@@ -24,14 +24,16 @@ export const MESSAGES = {
     "common.no": "hayır",
     "common.signOut": "çıkış yap",
     "common.edit": "düzenle",
+    "common.cookieLabel": "çerezler",
+    "common.cookieNotice":
+      "Bu uygulamayı kullanarak oturumunuzu ve görünüm/dil tercihlerinizi cihazınızda saklayan zorunlu çerezleri onaylamış olursunuz.",
 
     // Durum çubuğu & Çekmece & Kilit ekranı
     "status.lock": "kilit ekranı",
     "status.liveDrawer": "canlı oturum bilgisi",
     "drawer.liveNow": "şu an canlı",
     "drawer.noLive": "şu an canlı oturum yok",
-    "drawer.noLiveDesc":
-      "Yeni bir oturum başladığında bu alan kendiliğinden güncellenir.",
+    "drawer.noLiveDesc": "Bir oturum başladığında burada görünür.",
     "drawer.upNext": "sıradaki",
     "drawer.openProgram": "programı aç",
     "drawer.lockScreen": "kilit ekranı",
@@ -47,10 +49,13 @@ export const MESSAGES = {
     "pivot.soru-cevap": "soru-cevap",
     "pivot.yemek": "yemek",
     "pivot.destek": "destek",
-    "pivot.nabiz": "nabız",
+    "pivot.nabiz": "geri bildirim",
+    "pivot.nabizWithCert": "geri bildirim & sertifika",
     "pivot.ayarlar": "ayarlar",
     "pivot.destekDesc": "kayıp eşya, ses sorunu ve masa bildirimi",
-    "pivot.nabizDesc": "oturum puanlama ve sertifika görüntüleme",
+    "pivot.nabizDesc": "katılım durumu, oturum puanlama ve geri bildirim",
+    "pivot.nabizDescWithCert":
+      "oturum puanlama, geri bildirim ve sertifika durumu",
     "pivot.ayarlarDesc": "medab companion ayarları",
     "pivot.noActiveTitle": "aktif üst menü bulunmuyor",
     "pivot.noActiveDesc":
@@ -58,41 +63,43 @@ export const MESSAGES = {
     "panorama.menu": "menü",
     "panorama.main": "medab companion",
 
-    // Yaka kartı
+    // Yaka kartı / Profilim
     "badge.defaultGroup": "medab katılımcısı",
     "badge.checkedInAt": "giriş onaylandı · {time}",
     "badge.pendingCheckin": "kapı onayı bekliyor",
-    "badge.seatLabel": "salon / koltuk",
-    "badge.codeLabel": "giriş kodu",
+    "badge.seatLabel": "oturma düzeni",
+    "badge.freeSeating": "Serbest Oturma",
+    "badge.codeLabel": "telefon / kod",
     "badge.qrHint":
-      "etkinlik kapısında yaka kartınızı okutmak için bu qr kodu kullanın.",
+      "etkinlik kapısında profilinizi okutmak için bu qr kodu kullanın.",
     "badge.brightQr": "parlak qr",
     "badge.changeCode": "kod değiştir",
-    "badge.switchLabel": "farklı katılımcı kodu",
-    "badge.bindTitle": "yaka kartınızı bağlayın",
+    "badge.switchLabel": "farklı telefon numarası veya kod",
+    "badge.bindTitle": "profilinizi bağlayın",
     "badge.bindDesc":
-      "Kayıt onayında size verilen katılımcı kodunu girin. Yaka kartınız, yemek kuponunuz ve etkinlik araçlarınız bu cihazda hazırlanır.",
-    "badge.bindPlaceholder": "Katılımcı kodu (ör. MEDAB-CHK-1001)",
+      "Başında 0 olmadan telefon numaranızı veya size verilen katılımcı kodunu girin. Profiliniz ve etkinlik araçlarınız bu cihazda hazırlanır.",
+    "badge.bindDescWithMeal":
+      "Başında 0 olmadan telefon numaranızı veya size verilen katılımcı kodunu girin. Profiliniz, yemek kuponunuz ve etkinlik araçlarınız bu cihazda hazırlanır.",
+    "badge.bindPlaceholder": "Telefon numarası veya kod girin",
     "badge.checking": "kontrol ediliyor...",
     "badge.continue": "devam et",
     "badge.brightSub": "{seat} · kapı girişi",
-    "badge.toastBound": "yaka kartı doğrulandı ve kaydedildi",
-    "badge.toastRefreshed": "yaka kartı durumu güncellendi",
-    "badge.toastOfflineCache": "bağlantı yok, yerel kayıt gösteriliyor",
+    "badge.toastBound": "profiliniz bağlandı",
+    "badge.toastRefreshed": "profil bilgileri güncellendi",
+    "badge.toastOfflineCache": "bağlantı yok, kayıtlı bilgiler gösteriliyor",
 
     // Yemek
     "meal.title": "öğle yemeği",
     "meal.usedAt": "kullanıldı · {time}",
     "meal.ready": "tek kullanımlık · hazır",
     "meal.stamped": "teslim alındı",
-    "meal.notBoundTitle": "yaka kartınız henüz bağlı değil",
-    "meal.notBoundDesc":
-      "Yemek kuponunuzu görebilmek için önce katılımcı kodunuzla giriş yapmanız gerekiyor.",
+    "meal.notBoundTitle": "profiliniz henüz bağlı değil",
+    "meal.notBoundDesc": "Yemek kuponunuzu görmek için önce giriş yapın.",
     "meal.hoursLabel": "servis saati",
     "meal.locationLabel": "dağıtım noktası",
     "meal.locationVal": "Zemin Kat Yemekhane",
     "meal.usageLabel": "kullanım",
-    "meal.usageVal": "bu QR kodunu okutarak yemekhaneye giriş yapabilirsiniz.",
+    "meal.usageVal": "Yemekhanede bu QR kodunu gösterin.",
     "meal.brightTitle": "yemek kuponu",
     "meal.toastRefreshed": "kupon durumu güncellendi",
 
@@ -105,37 +112,52 @@ export const MESSAGES = {
     "program.emptySavedDesc":
       "İlgilendiğiniz oturumların yanındaki yer imi simgesine dokunarak kendi programınızı oluşturabilirsiniz.",
     "program.emptyAllTitle": "bu görünümde oturum yok",
-    "program.emptyAllDesc":
-      "Etkinlik akışı paylaşıldığında bu ekran kendiliğinden güncellenir.",
+    "program.emptyAllDesc": "Etkinlik programı yayınlandığında burada görünür.",
     "program.toastSaved": "oturum kaydedildi",
     "program.toastUnsaved": "oturum kaydedilenlerden kaldırıldı",
     "program.toastUpdated": "program güncellendi",
+    "program.delayPlus": "program +{n} dk kaydırıldı",
+    "program.delayMinus": "program {n} dk öne alındı",
+    "program.delayHint": "oturum saatleri güncel akışa göre ayarlandı.",
 
     // Anket
-    "poll.gateDesc":
-      "Canlı anketleri görmek ve oy vermek için önce yaka kartı kodunuzu girmeniz gerekiyor.",
+    "poll.gateDesc": "Anketleri görmek ve oy vermek için önce giriş yapın.",
     "poll.loading": "anketler hazırlanıyor",
     "poll.emptyTitle": "şu an açık anket yok",
-    "poll.emptyDesc":
-      "Yeni bir anket başlatıldığında sayfayı yenilemeden burada göreceksiniz.",
+    "poll.emptyDesc": "Yeni bir anket açıldığında burada görünür.",
     "poll.closed": "sonuçlandı",
     "poll.live": "canlı anket",
     "poll.votes": "{n} oy",
     "poll.votedFoot":
-      "Oyunuz alındı. Yeni oylar geldikçe sonuçlar kendiliğinden güncellenir.",
+      "Oyunuz kaydedildi. Anket açık olduğu sürece başka bir seçeneğe dokunarak oyunuzu değiştirebilirsiniz.",
+    "poll.votedFootClosed": "Oyunuz kaydedildi. Bu anket sonuçlandı.",
     "poll.toastClosed": "bu anket oylamaya kapalı",
     "poll.toastAlready": "bu ankette daha önce oy kullandınız",
+    "poll.toastSameOption": "bu seçenek zaten seçili",
+    "poll.toastChanged": "oyunuz değiştirildi",
     "poll.toastQueued": "çevrimdışı mod: oyunuz kuyruğa alındı",
     "poll.toastSaved": "oyunuz kaydedildi",
 
     // Soru-Cevap
     "qa.gateDesc":
-      "konuşmacılara soru göndermek ve diğer soruları oylamak için önce yaka kartı kodunuzu girmeniz gerekiyor.",
+      "Konuşmacılara soru göndermek ve soruları oylamak için önce giriş yapın.",
+    "qa.intro":
+      "Konuşmacılara buradan soru gönderebilir, diğer soruların yanındaki oy düğmesine dokunarak oy verebilir veya oyunuzu geri alabilirsiniz.",
     "qa.placeholder": "konuşmacıya sormak istediğiniz soruyu buraya yazın...",
     "qa.anonOn": "anonim: açık",
     "qa.anonOff": "anonim: kapalı",
     "qa.popular": "popüler",
     "qa.newest": "en yeni",
+    "qa.mine": "sorularım ({n})",
+    "qa.mineEmptyTitle": "henüz soru sormadınız",
+    "qa.mineEmptyDesc":
+      "yukarıdaki alandan soru gönderdiğinizde onay durumunu buradan takip edebilir veya silebilirsiniz.",
+    "qa.statusPending": "onay bekliyor",
+    "qa.statusApproved": "onaylandı",
+    "qa.statusHidden": "gizlendi",
+    "qa.anonTag": "anonim gönderildi",
+    "qa.toastDeleted": "sorunuz silindi",
+    "qa.deleteErr": "soru silinemedi",
     "qa.count": "{n} soru",
     "qa.loading": "sorular yükleniyor",
     "qa.emptyTitle": "henüz soru paylaşılmadı",
@@ -147,6 +169,10 @@ export const MESSAGES = {
       "sorunuz iletildi. görevli onayından sonra listede görünecektir.",
     "qa.toastMinLen": "lütfen en az 3 karakterlik bir soru yazın",
     "qa.toastAlreadyUpvoted": "bu soruyu zaten desteklediniz",
+    "qa.toastVoteRemoved": "oyunuz geri alındı",
+    "qa.toastVoteQueued": "çevrimdışı mod: oyunuz kuyruğa eklendi",
+    "qa.toastVoteRemovedQueued":
+      "çevrimdışı mod: oy geri alma isteği kuyruğa eklendi",
 
     // Destek
     "support.catLost": "kayıp eşya",
@@ -165,9 +191,11 @@ export const MESSAGES = {
     "support.delivered": "iletildi",
     "support.toastSent": "destek bildiriminiz görevli ekibine iletildi.",
 
-    // Nabız
+    // Geri Bildirim & Katılım (eski: Nabız)
     "pulse.gateDesc":
-      "Oturumları puanlamak ve katılım durumunuzu takip etmek için önce yaka kartı kodunuzu girmeniz gerekiyor.",
+      "Geri bildirim göndermek, oturumları puanlamak ve katılım durumunuzu takip etmek için önce giriş yapmanız gerekiyor.",
+    "pulse.attendanceLabel": "katılım durumu",
+    "pulse.attendanceReady": "katılım adımlarınız tamamlandı",
     "pulse.certLabel": "katılım ve sertifika durumu",
     "pulse.certReady": "sertifikanız için tüm adımlar tamam",
     "pulse.certProgress": "katılım adımlarınız devam ediyor",
@@ -175,11 +203,24 @@ export const MESSAGES = {
     "pulse.critCheckin": "kapı qr giriş yoklaması",
     "pulse.critMeal": "yemek / ikram yoklaması",
     "pulse.critSessions": "oturum sonu değerlendirme",
-    "pulse.critCustom": "nabız sorusu yanıtı",
+    "pulse.critCustom": "geri bildirim sorusu yanıtı",
     "pulse.done": "tamamlandı",
     "pulse.approved": "onaylandı",
     "pulse.waiting": "bekliyor",
-    "pulse.customTitle": "etkinlik nabız soruları",
+    "pulse.generalTitle": "geri bildirim gönder",
+    "pulse.generalDesc":
+      "Etkinlik, konuşmacılar veya organizasyon hakkında görüş ve önerilerinizi dilediğiniz kadar paylaşabilirsiniz.",
+    "pulse.optionalRating": "genel puan (isteğe bağlı)",
+    "pulse.generalPlaceholder": "Geri bildiriminizi buraya yazın...",
+    "pulse.sendFeedback": "geri bildirimi gönder",
+    "pulse.sentFeedbacksTitle": "gönderdiğiniz geri bildirimler",
+    "pulse.toastLoginFirst": "devam etmek için önce giriş yapın",
+    "pulse.feedbackMinLen":
+      "lütfen en az 2 karakterlik bir geri bildirim yazın",
+    "pulse.feedbackSent": "geri bildiriminiz iletildi",
+    "pulse.feedbackQueued": "çevrimdışı mod: geri bildiriminiz kuyruğa alındı",
+    "pulse.feedbackErr": "geri bildirim gönderilemedi",
+    "pulse.customTitle": "etkinlik geri bildirim soruları",
     "pulse.requiredQ": "zorunlu soru",
     "pulse.feedbackQ": "geri bildirim",
     "pulse.answered": "yanıtlandı",
@@ -196,22 +237,22 @@ export const MESSAGES = {
     // Ayarlar (Türkçe özel ifadeler korunur!)
     "settings.language": "dil / language",
     "settings.appearance": "görünüm",
-    "settings.palCrimson": "adli kırmızı",
-    "settings.palCrimsonDesc": "bizi tanıdığınız renk",
+    "settings.palCrimson": "4 nisan 2026",
+    "settings.palCrimsonDesc": "adli tıp sempozyumu",
     "settings.palMedab": "medab mavisi",
-    "settings.palMedabDesc": "klasik medab mavisi görünümü",
+    "settings.palMedabDesc": "varsayılan tıpçı rengi",
     "settings.palCyan": "buzul",
     "settings.palCyanDesc": "the forbidden path began with ice magic",
     "settings.palContrast": "yüksek kontrast",
     "settings.palContrastDesc":
-      "daha aydınlık salonlar için daha aydınlık tema",
+      "daha aydınlık bir gelecek için daha aydınlık tema",
     "settings.parallaxTitle": "paralaks başlık",
     "settings.parallaxDesc":
-      "sekmelerin arkasındaki hareketli başlık yazısını gösterir.",
+      "sekmelerin arkasındaki hareketli başlık yazısını gösterir",
     "settings.glowTitle": "dokunma ışığı",
-    "settings.glowDesc": "dokunduğunuz noktada ışık parlar.",
+    "settings.glowDesc": "dokunduğunuz noktada ışık parlar",
     "settings.animTitle": "geçiş animasyonları",
-    "settings.animDesc": "sekme kaymaları ve menü animasyonlarını açar.",
+    "settings.animDesc": "program geneli animasyonları ayarlar",
     "settings.queueTitle": "çevrimdışı kuyruk",
     "settings.queueStatus": "durum",
     "settings.queuePending": "bekleyen",
@@ -224,13 +265,18 @@ export const MESSAGES = {
     "settings.deviceTitle": "cihaz oturumu",
     "settings.activeCode": "aktif katılımcı kodu",
     "settings.notBound": "bağlı değil",
-    "settings.unlinkBadge": "yaka kartı bağlantısını kaldır",
+    "settings.unlinkBadge": "profil bağlantısını kaldır",
     "settings.openTutorial": "yardım ve başlangıç rehberi",
     "settings.staffSignIn": "staff olarak oturum aç",
     "settings.aboutTitle": "uygulama hakkında",
     "settings.aboutFrontend": "femgine-frontend",
     "settings.aboutBackend": "alphen-dueling-network",
-    "settings.aboutCopyright": "© 2026 alphen · commonworks",
+    "settings.aboutLicenseLabel": "açık kaynak bileşenler",
+    "settings.aboutLicenseVal":
+      "Vue 3, Vite, Pinia, Vue Router, Supabase JS, qrcode (MIT Lisansı)",
+    "settings.aboutCopyright": "© 2026 alphen bilgisayar",
+    "settings.aboutContactPrefix": "öneri ve istekleriniz için ",
+    "settings.aboutContactSuffix": "'a mail atabilirsiniz.",
 
     // Windows Yardım / Metro UI Başlangıç Rehberi
     "tutorial.ariaTitle": "MedAB Companion yardım ve başlangıç rehberi",
@@ -246,40 +292,58 @@ export const MESSAGES = {
     "tutorial.welcome.tip":
       "En üstteki çubukta o anki canlı oturumu görürsünüz. Saate veya oturum adına dokunarak canlı akış panelini açabilirsiniz.",
     "tutorial.badge.title": "profilim ve yemek",
+    "tutorial.badge.titleNoMeal": "profilim",
     "tutorial.badge.body":
-      "Kayıt onayınızda size verilen katılımcı kodunu Profilim bölümüne bir kez girmeniz yeterlidir. Giriş QR kodunuz ve tek kullanımlık yemek kuponunuz bu cihaza kaydedilir.",
+      "Başında 0 olmadan telefon numaranızı veya katılımcı kodunuzu Profilim bölümüne bir kez girmeniz yeterlidir. Giriş QR kodunuz ve tek kullanımlık yemek kuponunuz bu cihaza kaydedilir.",
+    "tutorial.badge.bodyNoMeal":
+      "Başında 0 olmadan telefon numaranızı veya katılımcı kodunuzu Profilim bölümüne bir kez girmeniz yeterlidir. Giriş QR kodunuz bu cihaza kaydedilir.",
     "tutorial.badge.tip":
-      "Kapı görevlisi QR kodunuzu okuttuğunda onay durumu sayfayı yenilemenize gerek kalmadan ekranınızda güncellenir.",
+      "Girişiniz veya yemek kuponunuz onaylandığında profilinizdeki durum kendiliğinden güncellenir.",
+    "tutorial.badge.tipNoMeal":
+      "Girişiniz onaylandığında profilinizdeki durum kendiliğinden güncellenir.",
     "tutorial.live.title": "anket ve soru-cevap",
     "tutorial.live.body":
-      "Yaka kartınızı bağladıktan sonra canlı anketlere oy verebilir, konuşmacılara adınızla veya anonim olarak soru gönderebilir ve diğer soruları destekleyebilirsiniz.",
+      "Profilinizi bağladıktan sonra canlı anketlere oy verebilir, konuşmacılara adınızla veya anonim olarak soru gönderebilir ve diğer soruları destekleyebilirsiniz.",
     "tutorial.live.tip":
       "Salon bağlantısı zayıflasa bile verdiğiniz oylar ve sorular cihazda saklanır; bağlantı geri geldiğinde kendiliğinden iletilir.",
     "tutorial.menu.title": "menü ve ayarlar",
     "tutorial.menu.body":
-      "Sağ üstteki menüden destek masasına bildirim gönderebilir, Nabız ekranından oturumları puanlayıp sertifika durumunuzu takip edebilir ve Ayarlar üzerinden tema veya dili değiştirebilirsiniz.",
+      "Sağ üstteki menüden destek masasına bildirim gönderebilir, Geri Bildirim & Sertifika ekranından oturumları puanlayıp sertifika durumunuzu takip edebilir ve Ayarlar üzerinden tema veya dili değiştirebilirsiniz.",
+    "tutorial.menu.bodyNoCert":
+      "Sağ üstteki menüden destek masasına bildirim gönderebilir, Geri Bildirim ekranından görüşlerinizi paylaşıp katılım durumunuzu takip edebilir ve Ayarlar üzerinden tema veya dili değiştirebilirsiniz.",
     "tutorial.menu.tip":
       "Bu rehbere dilediğiniz zaman Menü veya Ayarlar altından yeniden ulaşabilirsiniz.",
+    "tutorial.install.title": "ana ekrana ekle",
+    "tutorial.install.body":
+      "Dilerseniz MedAB Companion'ı telefonunuzun ana ekranına ekleyip tek dokunuşla tam ekran açabilirsiniz. İstemezseniz eklemeden doğrudan tarayıcıdan devam edebilirsiniz.",
+    "tutorial.install.tip":
+      "Ana ekrana eklemek isteğe bağlıdır; dilediğiniz zaman kapatıp normal şekilde kullanmaya devam edebilirsiniz.",
 
     // Görevli Konsolu (/staff)
     "staff.tabProgram": "program",
     "staff.tabScanner": "qr okut",
     "staff.tabPing": "telsiz",
     "staff.tabAttendees": "katılımcılar",
-    "staff.tabModeration": "moderasyon",
-    "staff.tabMenus": "menüler",
+    "staff.tabModeration": "soru & anket",
+    "staff.tabFeedback": "geri bildirim",
+    "staff.tabMenus": "ekran yönetimi",
     "staff.tabTelemetry": "telemetri",
     "staff.tabSettings": "ayarlar",
-    "staff.descProgram": "oturum akışı ve canlı oturum yönetimi",
-    "staff.descAttendees": "kayıt arama, manuel giriş ve yemek onayı",
-    "staff.descModeration": "soru-cevap, anket, destek ve nabız kontrolü",
-    "staff.descMenus": "katılımcı sekmelerini etkinleştir veya gizle",
-    "staff.descTelemetry": "anlık giriş, yemek sayıları ve işlem kayıtları",
+    "staff.descProgram": "oturum akışı, canlıya alma ve +5/+10/+15 dk kayma",
+    "staff.descAttendees": "kayıt arama ve manuel giriş onayı",
+    "staff.descModeration": "soru onaylama, canlı anket ve destek talepleri",
+    "staff.descFeedback":
+      "katılımcılara geri bildirim oluştur, gönder ve yanıtları gör",
+    "staff.descMenus":
+      "katılımcı sekmelerini, sertifikayı, geri bildirimi ve profil QR kodunu yönet",
+    "staff.descTelemetry": "anlık giriş sayıları ve işlem kayıtları",
     "staff.descSettings": "görünüm, dil, animasyonlar ve uygulama hakkında",
     "staff.goAttendee": "katılımcı ekranına dön",
     "staff.menuAccount": "görevli oturumu",
     "staff.pinToHome": "staff ekranıma ekle",
     "staff.pinnedOnHome": "staff ekranımda",
+    "staff.pinShort": "sabitle",
+    "staff.pinnedShort": "sabitli",
     "staff.unpinFromHome": "staff ekranımdan kaldır",
     "staff.toastPinned": '"{name}" staff ekranına eklendi',
     "staff.toastUnpinned": '"{name}" staff ekranından kaldırıldı',
@@ -289,20 +353,30 @@ export const MESSAGES = {
     "staffTutorial.ariaTitle": "MedAB Staff görevli yardım rehberi",
     "staffTutorial.kicker": "medab staff · yardım",
     "staffTutorial.qr.title": "qr okut ve hızlı erişim",
-    "staffTutorial.qr.body": "Panel doğrudan QR Okut ekranıyla açılır. Kapı yoklama veya yemek kuponu modunu seçip kamerayla okutabilir ya da katılımcı kodunu elle girebilirsiniz.",
-    "staffTutorial.qr.tip": "Başka bir sekmedeyken sağ alttaki QR düğmesine dokunarak veya klavyede Q tuşuna basarak tarayıcıyı anında açabilirsiniz.",
+    "staffTutorial.qr.body":
+      "Panel doğrudan QR Okut ekranıyla açılır. Kapı yoklama veya yemek kuponu modunu seçip kamerayla okutabilir ya da katılımcı kodunu elle girebilirsiniz.",
+    "staffTutorial.qr.tip":
+      "Başka bir sekmedeyken sağ alttaki QR düğmesine dokunarak veya klavyede Q tuşuna basarak tarayıcıyı anında açabilirsiniz.",
     "staffTutorial.ping.title": "telsiz ve ekip bildirimleri",
-    "staffTutorial.ping.body": "Telsiz sekmesinden bulunduğunuz görev noktasını seçin, tüm ekibe veya tek bir görevliye çağrı gönderin ve gelen çağrılara tek dokunuşla Geliyorum yanıtı verin.",
-    "staffTutorial.ping.tip": "Telefon kilitliyken bile bildirim almak için Telsiz altından bildirimleri açın. iPhone kullanıyorsanız önce bu sayfayı Ana Ekrana Ekle yapın.",
+    "staffTutorial.ping.body":
+      "Telsiz sekmesinden bulunduğunuz görev noktasını seçin, tüm ekibe veya tek bir görevliye çağrı gönderin ve gelen çağrılara tek dokunuşla Geliyorum yanıtı verin.",
+    "staffTutorial.ping.tip":
+      "Telefon kilitliyken bile bildirim almak için Telsiz altından bildirimleri açın. iPhone kullanıyorsanız önce bu sayfayı Ana Ekrana Ekle yapın.",
     "staffTutorial.menu.title": "menü ve kendi ekranın",
-    "staffTutorial.menu.body": "Sağ üstteki menüden program, katılımcılar, moderasyon, menüler, telemetri ve ayarlar araçlarına ulaşabilirsiniz.",
-    "staffTutorial.menu.tip": "Sık kullandığınız araçların yanındaki \"staff ekranıma ekle\" düğmesiyle onları yalnızca kendi ana çubuğunuza ekleyebilirsiniz.",
+    "staffTutorial.menu.body":
+      "Ana çubukta QR Okut, Telsiz ve Program her zaman elinizin altındadır. Sağ üstteki menüden katılımcılar, soru & anket, geri bildirim, ekran yönetimi, telemetri ve ayarlar araçlarına ulaşabilirsiniz.",
+    "staffTutorial.menu.tip":
+      'Sık kullandığınız araçların yanındaki "sabitle" düğmesiyle onları yalnızca kendi ana çubuğunuza ekleyebilirsiniz.',
     "staffTutorial.live.title": "anlık yönetim",
-    "staffTutorial.live.body": "Program bölümünde bir oturumu canlıya aldığınızda veya Menüler ekranında katılımcı sekmelerini açıp kapattığınızda değişiklikler tüm katılımcılara anında yansır.",
-    "staffTutorial.live.tip": "Bu rehbere dilediğiniz zaman Menü > Ayarlar altından yeniden ulaşabilirsiniz.",
+    "staffTutorial.live.body":
+      "Program bölümünde bir oturumu canlıya aldığınızda veya Ekran Yönetimi bölümünde katılımcı özelliklerini açıp kapattığınızda değişiklikler tüm katılımcılara anında yansır.",
+    "staffTutorial.live.tip":
+      "Bu rehbere dilediğiniz zaman Menü > Ayarlar altından yeniden ulaşabilirsiniz.",
     "staff.loginTitle": "OTURUM AÇ",
     "staff.loginDesc": "companion yönetim panelinde oturum aç.",
     "staff.email": "e-posta",
+    "staff.phone": "telefon numarası",
+    "staff.phonePlaceholder": "5XX XXX XX XX",
     "staff.password": "şifre",
     "staff.signIn": "oturum aç",
     "staff.verifying": "doğrulanıyor...",
@@ -321,6 +395,9 @@ export const MESSAGES = {
     "staff.scanCheckinSub": "giriş kontrolü",
     "staff.scanMeal": "yemek qr",
     "staff.scanMealSub": "tek kullanımlık",
+    "staff.scanPlaceholderCheckin":
+      "telefon numarası veya kod okutun / yazın...",
+    "staff.scanPlaceholderMeal": "yemek qr, telefon veya kod okutun / yazın...",
     "staff.autoApprove": "otomatik onay",
     "staff.autoApproveOn": "okutulan QR kodları doğrudan onaylanır.",
     "staff.autoApproveOff":
@@ -331,13 +408,24 @@ export const MESSAGES = {
     "staff.approve": "onayla",
     "staff.confirmYes": "evet, onayla",
     "staff.confirmCancel": "iptal",
-    "staff.confirmCheckinQ":
-      "Bilgiler doğruysa kapı girişini onaylayın. Katılımcının ekranı anında güncellenir.",
-    "staff.confirmMealQ":
-      "Bilgiler doğruysa yemek kuponunu onaylayın. Katılımcının ekranı anında güncellenir.",
+    "staff.confirmCheckinQ": "Bilgiler doğruysa kapı girişini onaylayın.",
+    "staff.confirmMealQ": "Bilgiler doğruysa yemek kuponunu onaylayın.",
     "staff.menusIntro":
-      "bu etkinlikte katılımcıların göreceği sekmeleri buradan açıp kapatabilirsiniz. yaptığınız değişiklikler tüm katılımcılara anında yansır.",
-    "staff.menusTop": "üst menü",
+      "Katılımcı ekranında hangi özelliklerin ve sekmelerin görüneceğini buradan açıp kapatabilirsiniz.",
+    "staff.menusFeatures": "etkinlik özellikleri",
+    "staff.menusTabFeatures": "özellikler",
+    "staff.menusTabTabs": "sekmeler",
+    "staff.menusTabAttendance": "katılım",
+    "staff.featCert": "sertifika",
+    "staff.featCertDesc":
+      "katılımcı ekranında sertifika takibini ve başlığını açar veya kapatır",
+    "staff.featFeedback": "geri bildirim",
+    "staff.featFeedbackDesc":
+      "serbest geri bildirim formunu ve geri bildirim sorularını açar veya kapatır",
+    "staff.featProfileQr": "profilde qr kodu",
+    "staff.featProfileQrDesc":
+      "katılımcının Profilim ekranındaki giriş QR kodunu ve parlak QR düğmesini gösterir veya gizler",
+    "staff.menusTop": "üst sekmeler",
     "staff.menusSide": "ek araçlar",
     "staff.menusSettingsDesc": "lütfen insanların ayarları ile oynamayınız.",
     "staff.menusLastChange": "son işlem",
@@ -346,11 +434,30 @@ export const MESSAGES = {
     "staff.menusBy": "{actor} {action} · {time}",
     "staff.alwaysOn": "her zaman açık",
     "staff.modQa": "sorular",
+    "staff.modQaAnonYes": "anonim: evet",
+    "staff.modQaAnonNo": "anonim: hayır",
     "staff.modPolls": "anketler",
     "staff.modSupport": "destek",
-    "staff.modPulse": "nabız ve katılım",
+    "staff.modPulse": "geri bildirim",
     "staff.setLive": "şu an canlı yap",
     "staff.isLive": "canlıda",
+    "staff.autoScheduleTitle": "otomatik saat takibi",
+    "staff.autoScheduleDescOn":
+      "Saat aralığı geldiğinde oturum tüm cihazlarda kendiliğinden canlı olur.",
+    "staff.autoScheduleDescOff":
+      "Manuel mod aktif: oturumları aşağıdaki düğmeyle siz canlıya alırsınız.",
+    "staff.autoScheduleOnToast": "otomatik saat takibi açıldı",
+    "staff.autoScheduleOffToast": "manuel program kontrolüne geçildi",
+    "staff.delayTitle": "program kayması",
+    "staff.delayNone": "zamanında (0 dk)",
+    "staff.delayPlus": "+{n} dk kayma",
+    "staff.delayMinus": "−{n} dk erken",
+    "staff.delayReset": "sıfırla",
+    "staff.delayResetToast": "program saatleri normale döndü",
+    "staff.delayAppliedPlus": "program +{n} dk kaydırıldı",
+    "staff.delayAppliedMinus": "program {n} dk öne alındı",
+    "staff.programListTitle": "oturumlar ({n})",
+    "staff.newPollBtn": "yeni anket",
     "staff.addSlot": "yeni oturum ekle",
     "staff.editSlot": "oturumu düzenle",
     "staff.saveSlot": "oturumu ekle",
@@ -367,6 +474,9 @@ export const MESSAGES = {
     "staff.telemetryLogs": "işlem kayıtları",
 
     // Görevli Telsiz / Ping (Sıfır DB, İzole Broadcast + Presence)
+    "ping.tabCall": "çağrı",
+    "ping.tabFeed": "akış",
+    "ping.tabSettings": "ayarlar",
     "ping.myStation": "görev noktam",
     "ping.station.genel": "genel",
     "ping.station.kapi": "kapı",
@@ -376,22 +486,32 @@ export const MESSAGES = {
     "ping.station.sahne": "sahne",
     "ping.soundOn": "ses: açık",
     "ping.soundOff": "ses: kapalı",
-    "ping.pushOn": "bildirimler: açık",
-    "ping.pushOff": "bildirimleri aç",
+    "ping.vibrateOn": "titreşim: açık",
+    "ping.vibrateOff": "titreşim: kapalı",
+    "ping.vibrateHint": "çağrı geldiğinde cihaz sesle birlikte titrer.",
+    "ping.pushOn": "arka plan bildirimleri: açık",
+    "ping.pushOff": "arka plan bildirimlerini aç",
     "ping.pushBusy": "ayarlanıyor...",
-    "ping.pushUnsupported": "cihaz desteklemiyor",
+    "ping.pushUnsupported": "bu tarayıcı arka plan bildirimini desteklemiyor",
+    "ping.pushIosHomeRequired": "iphone'da önce ana ekrana ekleyin",
+    "ping.pushIosHomeHint":
+      "Safari'den Paylaş → Ana Ekrana Ekle yapıp uygulamayı oradan açtıktan sonra bildirimleri açabilirsiniz.",
     "ping.pushDenied": "bildirim izni tarayıcıda engelli",
     "ping.pushHintActive":
-      "ekran kilitliyken bile çağrılar bildirim olarak düşer.",
+      "sekmeden çıktığınızda ve ekran kilitliyken sesli ve titreşimli bildirim alırsınız.",
     "ping.pushHintOff":
-      "telefon kilitliyken çağrı almak için bildirimleri açın.",
-    "ping.pushLocalOnly":
-      "sekme içi bildirim açıldı (arka plan push için VAPID anahtarı bekleniyor)",
+      "arka planda ve kilit ekranında sesli, titreşimli bildirim almak için açın.",
+    "ping.testPushBtn": "bildirimi test et (ses + titreşim)",
+    "ping.testPushBody": "Ses, titreşim ve arka plan bildirimi aktif.",
+    "ping.toastTestPushRemote": "test bildirimi gönderildi",
+    "ping.toastTestPushLocal": "test bildirimi gönderildi",
+    "ping.toastTestPushEnableFirst": "önce yukarıdan bildirimleri açın",
+    "ping.pushLocalOnly": "bildirimler bu sekme için açıldı",
     "ping.toastPushEnabled": "arka plan bildirimleri etkinleştirildi",
     "ping.toastPushDisabled": "arka plan bildirimleri kapatıldı",
     "ping.toastPushDenied":
       "tarayıcı ayarlarından bildirim izni vermeniz gerekiyor",
-    "ping.toastPushErr": "bildirim aboneliği başlatılamadı",
+    "ping.toastPushErr": "bildirimler açılamadı, tekrar deneyin",
     "ping.testSound": "sesi test et",
     "ping.onlineTitle": "çevrimiçi ekip",
     "ping.allStaff": "tüm ekip",
@@ -428,12 +548,17 @@ export const MESSAGES = {
     "ping.toastAcked": "{name}: geliyorum",
     "ping.toastSendErr": "ping gönderilemedi",
 
-    // Apple / iOS Ana Ekrana Ekle
-    "a2hs.title": "ana ekrana ekle (iphone / ipad)",
+    // Android & iOS Ana Ekrana Ekle
+    "a2hs.title": "ana ekrana ekle",
     "a2hs.desc":
-      "Uygulamayı tam ekran açmak ve çevrimdışı hızlı erişmek için ana ekranınıza ekleyin.",
+      "İsterseniz uygulamayı ana ekranınıza ekleyip tek dokunuşla tam ekran açabilirsiniz.",
     "a2hs.staffDesc":
-      "iPhone/iPad'de kilit ekranına bildirim düşmesi için uygulamayı ana ekranınıza eklemeniz gerekir.",
+      "Kilit ekranına bildirim düşmesi ve hızlı erişim için uygulamayı ana ekranınıza ekleyebilirsiniz.",
+    "a2hs.installBtn": "ana ekrana ekle",
+    "a2hs.alreadyInstalled": "ana ekranda yüklü",
+    "a2hs.manualBrowserHint":
+      'Tarayıcı menüsünden (⋮ veya Paylaş) "Ana ekrana ekle" seçeneğini kullanabilirsiniz.',
+    "a2hs.toastInstalled": "uygulama ana ekrana eklendi",
     "a2hs.openInSafari":
       "Ana ekrana eklemek için bu sayfayı Safari tarayıcısı ile açın.",
     "a2hs.step1": "Safari alt çubuğundaki Paylaş simgesine dokunun.",
@@ -445,8 +570,7 @@ export const MESSAGES = {
     "toast.mealLive": "yemek kuponunuz teslim alındı",
     "toast.offlineWait":
       "İnternet bağlantısı bekleniyor. Bağlantı geldiğinde bekleyen işlemler kendiliğinden gönderilir.",
-    "toast.programCache":
-      "Program sunucudan alınamadı, yerel önbellek kullanılıyor.",
+    "toast.programCache": "Bağlantı yok, kayıtlı program gösteriliyor.",
   },
 
   en: {
@@ -471,14 +595,16 @@ export const MESSAGES = {
     "common.no": "no",
     "common.signOut": "sign out",
     "common.edit": "edit",
+    "common.cookieLabel": "cookies",
+    "common.cookieNotice":
+      "By using this app, you agree to essential cookies used to keep you signed in and remember your preferences.",
 
     // Status bar, Drawer & Lock screen
     "status.lock": "lock screen",
     "status.liveDrawer": "live session info",
     "drawer.liveNow": "live now",
     "drawer.noLive": "no live session right now",
-    "drawer.noLiveDesc":
-      "This panel updates automatically when a session goes live.",
+    "drawer.noLiveDesc": "Active sessions appear here when they start.",
     "drawer.upNext": "up next",
     "drawer.openProgram": "open schedule",
     "drawer.lockScreen": "lock screen",
@@ -494,10 +620,13 @@ export const MESSAGES = {
     "pivot.soru-cevap": "q&a",
     "pivot.yemek": "meal",
     "pivot.destek": "support",
-    "pivot.nabiz": "pulse",
+    "pivot.nabiz": "feedback",
+    "pivot.nabizWithCert": "feedback & certificate",
     "pivot.ayarlar": "settings",
     "pivot.destekDesc": "lost & found, audio/video issues, and desk assistance",
-    "pivot.nabizDesc": "session ratings and attendance certificate tracking",
+    "pivot.nabizDesc": "attendance status, session ratings, and feedback",
+    "pivot.nabizDescWithCert":
+      "session ratings, feedback, and certificate status",
     "pivot.ayarlarDesc": "appearance, language, and offline queue settings",
     "pivot.noActiveTitle": "no active modules",
     "pivot.noActiveDesc":
@@ -505,42 +634,43 @@ export const MESSAGES = {
     "panorama.menu": "menu",
     "panorama.main": "medab companion",
 
-    // Badge
+    // Badge / Profile
     "badge.defaultGroup": "medab attendee",
     "badge.checkedInAt": "checked in · {time}",
     "badge.pendingCheckin": "awaiting check-in",
-    "badge.seatLabel": "hall / seat",
-    "badge.codeLabel": "check-in code",
+    "badge.seatLabel": "seating",
+    "badge.freeSeating": "Open Seating",
+    "badge.codeLabel": "phone / code",
     "badge.qrHint":
       "Show this QR code to staff at the entrance. Use bright QR mode in dim lighting.",
     "badge.brightQr": "bright qr",
     "badge.changeCode": "switch code",
-    "badge.switchLabel": "enter another attendee code",
-    "badge.bindTitle": "connect your badge",
+    "badge.switchLabel": "enter another phone number or code",
+    "badge.bindTitle": "connect your profile",
     "badge.bindDesc":
-      "Enter the attendee code from your registration confirmation. Your badge, meal pass, and live tools will load on this device.",
-    "badge.bindPlaceholder": "Attendee code (e.g. MEDAB-CHK-1001)",
+      "Enter your phone number (without leading 0) or attendee code. Your profile and event tools will load on this device.",
+    "badge.bindDescWithMeal":
+      "Enter your phone number (without leading 0) or attendee code. Your profile, meal pass, and live tools will load on this device.",
+    "badge.bindPlaceholder": "Enter phone number or code",
     "badge.checking": "checking...",
     "badge.continue": "continue",
     "badge.brightSub": "{seat} · entrance check-in",
-    "badge.toastBound": "badge verified and saved",
-    "badge.toastRefreshed": "badge status updated",
-    "badge.toastOfflineCache": "offline — showing saved badge",
+    "badge.toastBound": "profile connected",
+    "badge.toastRefreshed": "profile updated",
+    "badge.toastOfflineCache": "offline — showing saved info",
 
     // Meal
     "meal.title": "lunch",
     "meal.usedAt": "redeemed · {time}",
     "meal.ready": "single-use · ready",
     "meal.stamped": "redeemed",
-    "meal.notBoundTitle": "no badge connected",
-    "meal.notBoundDesc":
-      "Sign in with your attendee code first to access your meal QR pass.",
+    "meal.notBoundTitle": "no profile connected",
+    "meal.notBoundDesc": "Sign in first to view your meal pass.",
     "meal.hoursLabel": "serving hours",
     "meal.locationLabel": "location",
     "meal.locationVal": "Ground Floor Cafeteria",
     "meal.usageLabel": "usage",
-    "meal.usageVal":
-      "Scan this single-use QR pass at the cafeteria desk. Your screen updates automatically once scanned.",
+    "meal.usageVal": "Show this QR pass at the cafeteria desk.",
     "meal.brightTitle": "meal pass",
     "meal.toastRefreshed": "meal pass status updated",
 
@@ -554,35 +684,51 @@ export const MESSAGES = {
       "Tap the bookmark icon next to any session to build your personal schedule.",
     "program.emptyAllTitle": "no sessions in this view",
     "program.emptyAllDesc":
-      "This list updates automatically as the schedule is published.",
+      "Sessions appear here once the schedule is published.",
     "program.toastSaved": "session bookmarked",
     "program.toastUnsaved": "removed from saved sessions",
     "program.toastUpdated": "schedule updated",
+    "program.delayPlus": "schedule shifted +{n} min",
+    "program.delayMinus": "schedule moved {n} min earlier",
+    "program.delayHint": "session times reflect the live update.",
 
     // Polls
-    "poll.gateDesc":
-      "Sign in with your badge code first to view live polls and vote.",
+    "poll.gateDesc": "Sign in to view polls and vote.",
     "poll.loading": "loading polls",
     "poll.emptyTitle": "no open polls right now",
-    "poll.emptyDesc": "New polls appear here automatically without refreshing.",
+    "poll.emptyDesc": "New polls appear here when opened.",
     "poll.closed": "closed",
     "poll.live": "live poll",
     "poll.votes": "{n} votes",
     "poll.votedFoot":
-      "Vote recorded. Results update automatically as new votes arrive.",
+      "Vote recorded. Tap another option to change your vote while the poll is open.",
+    "poll.votedFootClosed": "Vote recorded. This poll is now closed.",
     "poll.toastClosed": "this poll is closed",
     "poll.toastAlready": "you have already voted in this poll",
+    "poll.toastSameOption": "this option is already selected",
+    "poll.toastChanged": "vote updated",
     "poll.toastQueued": "offline — your vote was queued",
     "poll.toastSaved": "vote recorded",
 
     // Q&A
-    "qa.gateDesc":
-      "Sign in with your badge code first to submit questions and upvote.",
+    "qa.gateDesc": "Sign in to ask questions and vote.",
+    "qa.intro":
+      "Submit questions for the speakers here, or tap the vote button next to any question to vote or withdraw your vote.",
     "qa.placeholder": "Type your question for the speaker...",
     "qa.anonOn": "anonymous: on",
     "qa.anonOff": "anonymous: off",
     "qa.popular": "popular",
     "qa.newest": "newest",
+    "qa.mine": "my questions ({n})",
+    "qa.mineEmptyTitle": "you haven't asked a question yet",
+    "qa.mineEmptyDesc":
+      "Questions you submit above appear here with their approval status and a delete option.",
+    "qa.statusPending": "pending approval",
+    "qa.statusApproved": "approved",
+    "qa.statusHidden": "hidden",
+    "qa.anonTag": "sent anonymously",
+    "qa.toastDeleted": "question deleted",
+    "qa.deleteErr": "could not delete question",
     "qa.count": "{n} questions",
     "qa.loading": "loading questions",
     "qa.emptyTitle": "no questions published yet",
@@ -594,6 +740,9 @@ export const MESSAGES = {
       "Question submitted. It will appear once approved by staff.",
     "qa.toastMinLen": "please enter at least 3 characters",
     "qa.toastAlreadyUpvoted": "you already upvoted this question",
+    "qa.toastVoteRemoved": "vote removed",
+    "qa.toastVoteQueued": "offline — your vote was queued",
+    "qa.toastVoteRemovedQueued": "offline — vote removal was queued",
 
     // Support
     "support.catLost": "lost & found",
@@ -612,9 +761,11 @@ export const MESSAGES = {
     "support.delivered": "sent",
     "support.toastSent": "Support request sent to event staff.",
 
-    // Pulse
+    // Feedback & Attendance
     "pulse.gateDesc":
-      "Sign in with your badge code first to rate sessions and track attendance.",
+      "Sign in first to submit feedback, rate sessions, and track your attendance.",
+    "pulse.attendanceLabel": "attendance status",
+    "pulse.attendanceReady": "attendance steps completed",
     "pulse.certLabel": "attendance & certificate status",
     "pulse.certReady": "all certificate requirements met",
     "pulse.certProgress": "attendance tracking in progress",
@@ -623,11 +774,23 @@ export const MESSAGES = {
     "pulse.critCheckin": "entrance QR check-in",
     "pulse.critMeal": "meal / refreshment check-in",
     "pulse.critSessions": "session ratings completed",
-    "pulse.critCustom": "pulse questions answered",
+    "pulse.critCustom": "feedback questions answered",
     "pulse.done": "completed",
     "pulse.approved": "verified",
     "pulse.waiting": "pending",
-    "pulse.customTitle": "event pulse questions",
+    "pulse.generalTitle": "send feedback",
+    "pulse.generalDesc":
+      "Share your thoughts or suggestions about the event, speakers, or organization anytime.",
+    "pulse.optionalRating": "overall rating (optional)",
+    "pulse.generalPlaceholder": "Write your feedback here...",
+    "pulse.sendFeedback": "send feedback",
+    "pulse.sentFeedbacksTitle": "your sent feedback",
+    "pulse.toastLoginFirst": "sign in first to continue",
+    "pulse.feedbackMinLen": "please write at least 2 characters",
+    "pulse.feedbackSent": "feedback sent",
+    "pulse.feedbackQueued": "offline — your feedback was queued",
+    "pulse.feedbackErr": "could not send feedback",
+    "pulse.customTitle": "event feedback questions",
     "pulse.requiredQ": "required question",
     "pulse.feedbackQ": "feedback",
     "pulse.answered": "answered",
@@ -644,8 +807,8 @@ export const MESSAGES = {
     // Settings (Straightforward, functional English descriptions only!)
     "settings.language": "language / dil",
     "settings.appearance": "appearance & palette",
-    "settings.palCrimson": "medab red",
-    "settings.palCrimsonDesc": "default metro crimson theme.",
+    "settings.palCrimson": "april 4th, 2026",
+    "settings.palCrimsonDesc": "default medab colour",
     "settings.palMedab": "medab blue",
     "settings.palMedabDesc": "classic medab blue theme.",
     "settings.palCyan": "glacier",
@@ -655,10 +818,9 @@ export const MESSAGES = {
       "stronger borders and text contrast for brighter halls.",
     "settings.parallaxTitle": "parallax header",
     "settings.parallaxDesc":
-      "shows the large scrolling Zune header text at the top.",
+      "shows the scrolling background heading at the top.",
     "settings.glowTitle": "touch ambient glow",
-    "settings.glowDesc":
-      "moves a subtle blue radial glow toward where you tap.",
+    "settings.glowDesc": "adds a subtle ambient light where you tap.",
     "settings.animTitle": "transition animations",
     "settings.animDesc": "enables slide and turnstile transitions.",
     "settings.queueTitle": "offline queue",
@@ -673,14 +835,18 @@ export const MESSAGES = {
     "settings.deviceTitle": "device session",
     "settings.activeCode": "active attendee code",
     "settings.notBound": "not connected",
-    "settings.unlinkBadge": "disconnect badge from this device",
+    "settings.unlinkBadge": "disconnect profile from this device",
     "settings.openTutorial": "help & getting started",
     "settings.staffSignIn": "sign in as staff",
     "settings.aboutTitle": "about",
-    "settings.aboutFrontend": "femgine (front-end)",
-    "settings.aboutBackend": "alphen dueling network (back-end)",
-    "settings.aboutCopyright":
-      "© 2026 Alphen · Commonworks. All rights reserved.",
+    "settings.aboutFrontend": "femgine-frontend",
+    "settings.aboutBackend": "alphen-dueling-network",
+    "settings.aboutLicenseLabel": "open-source software",
+    "settings.aboutLicenseVal":
+      "Vue 3, Vite, Pinia, Vue Router, Supabase JS, qrcode (MIT License)",
+    "settings.aboutCopyright": "© 2026 alphen · commonworks",
+    "settings.aboutContactPrefix": "for suggestions and requests, email ",
+    "settings.aboutContactSuffix": ".",
 
     // Windows Help / Metro UI Getting Started Guide
     "tutorial.ariaTitle": "MedAB Companion help and getting started",
@@ -696,40 +862,59 @@ export const MESSAGES = {
     "tutorial.welcome.tip":
       "The top bar shows the current live session. Tap the session title or the clock to open the live session drawer.",
     "tutorial.badge.title": "profile & meal pass",
+    "tutorial.badge.titleNoMeal": "profile",
     "tutorial.badge.body":
-      "Enter the attendee code from your registration once on the Profile screen. Your entrance QR code and single-use meal pass stay saved on this device.",
+      "Enter your phone number (without leading 0) or attendee code once on the Profile screen. Your entrance QR code and single-use meal pass stay saved on this device.",
+    "tutorial.badge.bodyNoMeal":
+      "Enter your phone number (without leading 0) or attendee code once on the Profile screen. Your entrance QR code stays saved on this device.",
     "tutorial.badge.tip":
-      "When staff scan your QR code, your check-in and meal status update automatically without refreshing.",
+      "Your check-in and meal status update on your profile as soon as they are scanned.",
+    "tutorial.badge.tipNoMeal":
+      "Your check-in status updates on your profile as soon as you are checked in.",
     "tutorial.live.title": "polls & q&a",
     "tutorial.live.body":
-      "Once your badge is connected, you can vote in live polls, submit questions to speakers anonymously or by name, and upvote other questions.",
+      "Once your profile is connected, you can vote in live polls, submit questions to speakers anonymously or by name, and upvote other questions.",
     "tutorial.live.tip":
       "If the venue connection drops, your votes and questions are queued locally and sent automatically when you reconnect.",
     "tutorial.menu.title": "menu & settings",
     "tutorial.menu.body":
-      "Open the top-right menu to contact the support desk, rate sessions and track certificate requirements in Pulse, or switch themes and language in Settings.",
+      "Open the top-right menu to contact the support desk, rate sessions and track certificate requirements in Feedback & Certificate, or switch themes and language in Settings.",
+    "tutorial.menu.bodyNoCert":
+      "Open the top-right menu to contact the support desk, share feedback and track your attendance in Feedback, or switch themes and language in Settings.",
     "tutorial.menu.tip":
       "You can open this guide again anytime from Menu or Settings.",
+    "tutorial.install.title": "add to home screen",
+    "tutorial.install.body":
+      "If you like, you can add MedAB Companion to your phone's home screen for one-tap full-screen access. This is completely optional—you can continue in your browser without adding it.",
+    "tutorial.install.tip":
+      "Adding to your home screen is optional; tap Done below to continue in your browser anytime.",
 
     // Staff Console (/staff)
     "staff.tabProgram": "schedule",
     "staff.tabScanner": "scan qr",
     "staff.tabPing": "ping",
     "staff.tabAttendees": "attendees",
-    "staff.tabModeration": "moderation",
-    "staff.tabMenus": "menus",
+    "staff.tabModeration": "q&a & polls",
+    "staff.tabFeedback": "feedback",
+    "staff.tabMenus": "screen controls",
     "staff.tabTelemetry": "telemetry",
     "staff.tabSettings": "settings",
-    "staff.descProgram": "manage schedule slots and switch live session",
-    "staff.descAttendees": "search attendees and approve check-in or meal",
-    "staff.descModeration": "q&a, polls, support tickets, and pulse settings",
-    "staff.descMenus": "enable or hide attendee navigation tabs",
-    "staff.descTelemetry": "live check-in counts, meal stats, and audit logs",
+    "staff.descProgram":
+      "schedule slots, live session, and +5/+10/+15 min delay",
+    "staff.descAttendees": "search attendees and approve manual check-in",
+    "staff.descModeration":
+      "approve questions, live polls, and support tickets",
+    "staff.descFeedback": "create & send feedback prompts and review responses",
+    "staff.descMenus":
+      "toggle attendee tabs, certificate, feedback, and profile QR",
+    "staff.descTelemetry": "live check-in counts and activity logs",
     "staff.descSettings": "appearance, language, animations, and about",
     "staff.goAttendee": "return to attendee view",
     "staff.menuAccount": "staff session",
     "staff.pinToHome": "add to my staff screen",
     "staff.pinnedOnHome": "on my screen",
+    "staff.pinShort": "pin",
+    "staff.pinnedShort": "pinned",
     "staff.unpinFromHome": "remove from my staff screen",
     "staff.toastPinned": '"{name}" added to your staff screen',
     "staff.toastUnpinned": '"{name}" removed from your staff screen',
@@ -739,21 +924,31 @@ export const MESSAGES = {
     "staffTutorial.ariaTitle": "MedAB Staff help guide",
     "staffTutorial.kicker": "medab staff · help",
     "staffTutorial.qr.title": "scan qr & quick access",
-    "staffTutorial.qr.body": "The console opens directly on Scan QR. Choose entrance check-in or meal pass mode, then scan with the camera or enter a code manually.",
-    "staffTutorial.qr.tip": "From any other screen, tap the circular QR button in the bottom-right corner or press Q to open the scanner right away.",
+    "staffTutorial.qr.body":
+      "The console opens directly on Scan QR. Choose entrance check-in or meal pass mode, then scan with the camera or enter a code manually.",
+    "staffTutorial.qr.tip":
+      "From any other screen, tap the circular QR button in the bottom-right corner or press Q to open the scanner right away.",
     "staffTutorial.ping.title": "ping & team alerts",
-    "staffTutorial.ping.body": "Set your current station in Ping, send quick alerts to all staff or a specific teammate, and tap On My Way to acknowledge incoming pings.",
-    "staffTutorial.ping.tip": "Enable notifications under Ping to receive alerts while locked. On iPhone, add this page to your Home Screen first.",
+    "staffTutorial.ping.body":
+      "Set your current station in Ping, send quick alerts to all staff or a specific teammate, and tap On My Way to acknowledge incoming pings.",
+    "staffTutorial.ping.tip":
+      "Enable notifications under Ping to receive alerts while locked. On iPhone, add this page to your Home Screen first.",
     "staffTutorial.menu.title": "menu & your staff screen",
-    "staffTutorial.menu.body": "Use the top-right menu to open schedule, attendees, moderation, menus, telemetry, and settings.",
-    "staffTutorial.menu.tip": "Tap \"add to my staff screen\" next to any tool to pin it to your own top bar without affecting other staff accounts.",
+    "staffTutorial.menu.body":
+      "Scan QR, Ping, and Schedule stay pinned on your main bar. Open the top-right menu for attendees, q&a & polls, feedback, screen controls, telemetry, and settings.",
+    "staffTutorial.menu.tip":
+      'Tap "pin" next to any tool to add it to your own top bar without affecting other staff accounts.',
     "staffTutorial.live.title": "live event control",
-    "staffTutorial.live.body": "Switching a live session in Schedule or toggling attendee modules in Menus updates all attendee devices immediately.",
-    "staffTutorial.live.tip": "You can reopen this guide anytime under Menu > Settings.",
+    "staffTutorial.live.body":
+      "Switching a live session in Schedule or toggling attendee features in Screen Controls updates all attendee devices immediately.",
+    "staffTutorial.live.tip":
+      "You can reopen this guide anytime under Menu > Settings.",
     "staff.loginTitle": "SIGN IN",
     "staff.loginDesc":
       "Staff console access is restricted to authorized MedAB staff accounts.",
     "staff.email": "email",
+    "staff.phone": "phone number",
+    "staff.phonePlaceholder": "5XX XXX XX XX",
     "staff.password": "password",
     "staff.signIn": "sign in",
     "staff.verifying": "verifying...",
@@ -772,6 +967,8 @@ export const MESSAGES = {
     "staff.scanCheckinSub": "verify badge arrival",
     "staff.scanMeal": "meal pass qr",
     "staff.scanMealSub": "redeem single-use pass",
+    "staff.scanPlaceholderCheckin": "scan or enter phone number or code...",
+    "staff.scanPlaceholderMeal": "scan or enter meal QR, phone, or code...",
     "staff.autoApprove": "auto-approve",
     "staff.autoApproveOn": "Scanned QR codes are approved immediately.",
     "staff.autoApproveOff":
@@ -782,13 +979,24 @@ export const MESSAGES = {
     "staff.approve": "approve",
     "staff.confirmYes": "yes, approve",
     "staff.confirmCancel": "cancel",
-    "staff.confirmCheckinQ":
-      "Confirm entrance check-in if details match. The attendee screen updates immediately.",
-    "staff.confirmMealQ":
-      "Confirm meal redemption if details match. The attendee screen updates immediately.",
+    "staff.confirmCheckinQ": "Confirm entrance check-in if the details match.",
+    "staff.confirmMealQ": "Confirm meal redemption if the details match.",
     "staff.menusIntro":
-      "Enable or hide attendee tabs for this event. Changes sync immediately to all devices.",
-    "staff.menusTop": "top menu",
+      "Choose which features and tabs appear on attendee screens.",
+    "staff.menusFeatures": "event features",
+    "staff.menusTabFeatures": "features",
+    "staff.menusTabTabs": "tabs",
+    "staff.menusTabAttendance": "attendance",
+    "staff.featCert": "certificate",
+    "staff.featCertDesc":
+      "Shows or hides certificate wording and tracking on the attendee feedback screen.",
+    "staff.featFeedback": "feedback",
+    "staff.featFeedbackDesc":
+      "Enables or hides the attendee feedback form and custom feedback questions.",
+    "staff.featProfileQr": "profile QR code",
+    "staff.featProfileQrDesc":
+      "Shows or hides the entrance QR code and bright QR button on the attendee Profile screen.",
+    "staff.menusTop": "top tabs",
     "staff.menusSide": "extra tools",
     "staff.menusSettingsDesc":
       "Always enabled for appearance, language, and offline queue management.",
@@ -798,11 +1006,30 @@ export const MESSAGES = {
     "staff.menusBy": "{actor} {action} · {time}",
     "staff.alwaysOn": "always on",
     "staff.modQa": "questions",
+    "staff.modQaAnonYes": "anonymous: yes",
+    "staff.modQaAnonNo": "anonymous: no",
     "staff.modPolls": "polls",
     "staff.modSupport": "support",
-    "staff.modPulse": "pulse & attendance",
+    "staff.modPulse": "feedback",
     "staff.setLive": "set live now",
     "staff.isLive": "live",
+    "staff.autoScheduleTitle": "automatic time tracking",
+    "staff.autoScheduleDescOn":
+      "Sessions switch to live automatically when their scheduled time begins.",
+    "staff.autoScheduleDescOff":
+      "Manual mode active: set sessions live yourself using the buttons below.",
+    "staff.autoScheduleOnToast": "automatic time tracking enabled",
+    "staff.autoScheduleOffToast": "switched to manual schedule control",
+    "staff.delayTitle": "schedule offset",
+    "staff.delayNone": "on time (0 min)",
+    "staff.delayPlus": "+{n} min delay",
+    "staff.delayMinus": "−{n} min early",
+    "staff.delayReset": "reset",
+    "staff.delayResetToast": "schedule restored to original times",
+    "staff.delayAppliedPlus": "schedule shifted +{n} min",
+    "staff.delayAppliedMinus": "schedule moved {n} min earlier",
+    "staff.programListTitle": "sessions ({n})",
+    "staff.newPollBtn": "new poll",
     "staff.addSlot": "add session",
     "staff.editSlot": "edit session",
     "staff.saveSlot": "add session",
@@ -819,6 +1046,9 @@ export const MESSAGES = {
     "staff.telemetryLogs": "audit logs",
 
     // Staff Ping (Zero-DB Isolated Broadcast + Presence)
+    "ping.tabCall": "call",
+    "ping.tabFeed": "feed",
+    "ping.tabSettings": "settings",
     "ping.myStation": "my station",
     "ping.station.genel": "general",
     "ping.station.kapi": "entrance",
@@ -828,22 +1058,34 @@ export const MESSAGES = {
     "ping.station.sahne": "stage",
     "ping.soundOn": "sound: on",
     "ping.soundOff": "sound: off",
-    "ping.pushOn": "notifications: on",
-    "ping.pushOff": "enable notifications",
+    "ping.vibrateOn": "vibration: on",
+    "ping.vibrateOff": "vibration: off",
+    "ping.vibrateHint": "vibrates along with sound when a ping arrives.",
+    "ping.pushOn": "background notifications: on",
+    "ping.pushOff": "enable background notifications",
     "ping.pushBusy": "updating...",
-    "ping.pushUnsupported": "not supported",
-    "ping.pushDenied": "notifications blocked in browser",
+    "ping.pushUnsupported":
+      "background notifications are not supported in this browser",
+    "ping.pushIosHomeRequired": "add to home screen first on iphone",
+    "ping.pushIosHomeHint":
+      "In Safari, tap Share → Add to Home Screen, then open the app icon to enable notifications.",
+    "ping.pushDenied": "notifications are blocked in browser settings",
     "ping.pushHintActive":
-      "pings arrive as system notifications even when the screen is locked.",
+      "receive pings with sound and vibration in the background or while locked.",
     "ping.pushHintOff":
-      "enable notifications to receive pings while locked or in the background.",
-    "ping.pushLocalOnly":
-      "browser notifications enabled (waiting for VAPID server keys for background push)",
-    "ping.toastPushEnabled": "background push notifications enabled",
-    "ping.toastPushDisabled": "background push notifications disabled",
+      "turn on to receive pings with sound and vibration in the background or while locked.",
+    "ping.testPushBtn": "test notification (sound + vibration)",
+    "ping.testPushBody":
+      "Sound, vibration, and background notifications are active.",
+    "ping.toastTestPushRemote": "test notification sent",
+    "ping.toastTestPushLocal": "test notification sent",
+    "ping.toastTestPushEnableFirst": "enable notifications above first",
+    "ping.pushLocalOnly": "notifications enabled for this tab",
+    "ping.toastPushEnabled": "background notifications enabled",
+    "ping.toastPushDisabled": "background notifications disabled",
     "ping.toastPushDenied":
       "allow notifications in browser settings to continue",
-    "ping.toastPushErr": "could not update push subscription",
+    "ping.toastPushErr": "could not enable notifications, please try again",
     "ping.testSound": "test sound",
     "ping.onlineTitle": "online staff",
     "ping.allStaff": "all staff",
@@ -879,12 +1121,17 @@ export const MESSAGES = {
     "ping.toastAcked": "{name}: on my way",
     "ping.toastSendErr": "could not send ping",
 
-    // Apple / iOS Add to Home Screen
-    "a2hs.title": "add to home screen (iphone / ipad)",
+    // Android & iOS Add to Home Screen
+    "a2hs.title": "add to home screen",
     "a2hs.desc":
-      "Add this app to your Home Screen for full-screen access and faster offline launch.",
+      "Optionally add this app to your home screen for one-tap full-screen access.",
     "a2hs.staffDesc":
-      "Add this app to your Home Screen on iPhone/iPad to receive background push notifications.",
+      "Add this app to your home screen for quick access and background push notifications.",
+    "a2hs.installBtn": "add to home screen",
+    "a2hs.alreadyInstalled": "installed on home screen",
+    "a2hs.manualBrowserHint":
+      'Open your browser menu (⋮ or Share) and choose "Add to Home Screen".',
+    "a2hs.toastInstalled": "app added to home screen",
     "a2hs.openInSafari":
       "Open this page in Safari to add it to your Home Screen.",
     "a2hs.step1": "Tap the Share icon in the Safari toolbar.",
@@ -896,7 +1143,7 @@ export const MESSAGES = {
     "toast.mealLive": "meal pass redeemed",
     "toast.offlineWait":
       "Waiting for connection. Pending actions will send automatically when back online.",
-    "toast.programCache": "Could not reach server; showing cached schedule.",
+    "toast.programCache": "Offline — showing saved schedule.",
   },
 };
 

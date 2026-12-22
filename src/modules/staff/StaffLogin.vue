@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useUiStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
+import { navigateToAttendee } from '@/config/domains'
 import ZuneWatermark from '@/components/ZuneWatermark.vue'
 
 const router = useRouter()
@@ -12,10 +13,10 @@ const ui = useUiStore()
 const { t } = useI18n()
 
 function goToAttendee() {
-  router.push('/')
+  navigateToAttendee(router)
 }
 
-const email = ref('')
+const phone = ref('')
 const password = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
@@ -26,23 +27,10 @@ async function handleSubmit() {
   errorMessage.value = ''
   infoMessage.value = ''
   try {
-    await session.loginStaff(email.value, password.value)
+    await session.loginStaff(phone.value, password.value)
     ui.showToast('görevli oturumu doğrulandı', 'success')
   } catch (err) {
     errorMessage.value = err?.message || 'giriş yapılamadı'
-    ui.showToast(errorMessage.value, 'error')
-  }
-}
-
-async function handleForgotPassword() {
-  errorMessage.value = ''
-  infoMessage.value = ''
-  try {
-    await session.sendPasswordReset(email.value)
-    infoMessage.value = 'şifre sıfırlama bağlantısı e-posta adresinize gönderildi.'
-    ui.showToast('sıfırlama e-postası gönderildi', 'success')
-  } catch (err) {
-    errorMessage.value = err?.message || 'sıfırlama bağlantısı gönderilemedi'
     ui.showToast(errorMessage.value, 'error')
   }
 }
@@ -148,14 +136,15 @@ async function handleSaveNewPassword() {
 
         <form class="staff-auth__form" @submit.prevent="handleSubmit">
           <div class="field">
-            <label class="zune-label" for="staff-email">{{ t('staff.email') }}</label>
+            <label class="zune-label" for="staff-phone">{{ t('staff.phone') }}</label>
             <input
-              id="staff-email"
-              v-model="email"
-              class="zune-input"
-              type="email"
+              id="staff-phone"
+              v-model="phone"
+              class="zune-input zune-num"
+              type="tel"
+              inputmode="tel"
               autocomplete="username"
-              placeholder="gorevli@imumedab.com"
+              :placeholder="t('staff.phonePlaceholder')"
               required
             />
           </div>
@@ -186,15 +175,6 @@ async function handleSaveNewPassword() {
               :disabled="session.authLoading || !session.supabaseReady"
             >
               {{ session.authLoading ? t('staff.verifying') : t('staff.signIn') }}
-            </button>
-
-            <button
-              type="button"
-              class="zune-action zune-action--muted"
-              :disabled="session.authLoading || !session.supabaseReady"
-              @click="handleForgotPassword"
-            >
-              {{ t('staff.forgot') }}
             </button>
           </div>
         </form>

@@ -6,7 +6,6 @@ import { fetchSupportTickets, updateSupportTicketStatus, subscribeSupportTickets
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
-import StaffPulseManager from './StaffPulseManager.vue'
 
 const program = useProgramStore()
 const ui = useUiStore()
@@ -14,6 +13,7 @@ const { t } = useI18n()
 
 const subTab = ref('qa')
 const qaFilter = ref('pending')
+const pollFormOpen = ref(false)
 
 const polls = ref([])
 const questions = ref([])
@@ -72,6 +72,7 @@ async function handleCreatePoll() {
     await createPoll(program.event?.id, newPollQuestion.value, newPollOptions.value)
     newPollQuestion.value = ''
     newPollOptions.value = ['', '', '']
+    pollFormOpen.value = false
     await loadAll()
     ui.showToast('yeni anket taslak olarak oluşturuldu', 'success')
   } catch (err) {
@@ -163,14 +164,6 @@ onUnmounted(() => {
       >
         {{ t('staff.modSupport') }} ({{ openTicketCount }})
       </button>
-      <button
-        type="button"
-        class="zune-tab"
-        :class="{ 'is-active': subTab === 'pulse' }"
-        @click="subTab = 'pulse'"
-      >
-        {{ t('staff.modPulse') }}
-      </button>
     </div>
 
     <!-- SORU MODERASYONU -->
@@ -197,7 +190,13 @@ onUnmounted(() => {
           <div class="mod-row__body">
             <div class="mod-row__meta">
               <span class="zune-tag">{{ msg.status }}</span>
-              <span>{{ msg.author_label || 'Anonim' }}</span>
+              <span class="mod-row__sender">{{ msg.sender_name || msg.author_label || 'Anonim' }}</span>
+              <span
+                class="zune-tag"
+                :class="msg.is_anonymous ? 'zune-tag--warn' : ''"
+              >
+                {{ msg.is_anonymous ? t('staff.modQaAnonYes') : t('staff.modQaAnonNo') }}
+              </span>
               <span class="zune-num">{{ msg.vote_count }} oy</span>
             </div>
             <p class="mod-row__text">{{ msg.body }}</p>
@@ -234,8 +233,18 @@ onUnmounted(() => {
 
     <!-- ANKET YÖNETİMİ -->
     <div v-if="subTab === 'polls'" class="mod-pane">
-      <form class="poll-create" @submit.prevent="handleCreatePoll">
-        <h3 class="zune-subhead">yeni anket oluştur</h3>
+      <div class="mod-bar-head">
+        <h3 class="zune-subhead zune-num">{{ t('staff.modPolls') }} ({{ polls.length }})</h3>
+        <button
+          type="button"
+          class="zune-action"
+          @click="pollFormOpen = !pollFormOpen"
+        >
+          {{ pollFormOpen ? t('common.close') : `+ ${t('staff.newPollBtn')}` }}
+        </button>
+      </div>
+
+      <form v-if="pollFormOpen" class="poll-create" @submit.prevent="handleCreatePoll">
         <input
           v-model="newPollQuestion"
           class="zune-input"
@@ -261,11 +270,14 @@ onUnmounted(() => {
             anketi oluştur
           </button>
         </div>
+        <div class="zune-rule" />
       </form>
 
-      <div class="zune-rule" />
+      <div v-if="polls.length === 0 && !pollFormOpen" class="zune-empty">
+        <strong>henüz anket yok</strong>
+      </div>
 
-      <div class="mod-list">
+      <div v-else class="mod-list">
         <article
           v-for="poll in polls"
           :key="poll.id"
@@ -367,9 +379,6 @@ onUnmounted(() => {
         </article>
       </div>
     </div>
-
-    <!-- NABIZ & KATILIM KOŞULLARI -->
-    <StaffPulseManager v-if="subTab === 'pulse'" />
   </section>
 </template>
 
@@ -383,6 +392,13 @@ onUnmounted(() => {
 
 .qa-subtabs {
   font-size: 0.88rem;
+}
+
+.mod-bar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
 .mod-list {
@@ -411,6 +427,11 @@ onUnmounted(() => {
   font-size: 0.82rem;
   color: var(--text-secondary);
   margin-bottom: 0.3rem;
+}
+
+.mod-row__sender {
+  color: var(--text-primary);
+  font-weight: 400;
 }
 
 .mod-row__text {

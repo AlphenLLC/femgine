@@ -20,6 +20,7 @@ let currentPresenceState = null
 let cachedVapidConfig = null
 let audioUnlocked = false
 let nudgeAudio = null
+let sharedAudioCtx = null
 
 let listeners = {
   onPing: null,
@@ -137,9 +138,11 @@ export function connectStaffComms(eventId, selfInfo, callbacks = {}) {
   disconnectStaffComms()
   activeEventId = targetId
 
-  staffChannel = supabase
+  // Özel staff telsiz kanalı: realtime.messages RLS ile yalnızca doğrulanmış staff erişebilir
+  const channel = supabase
     .channel(`medab-staff-comms:${targetId}`, {
       config: {
+        private: true,
         broadcast: {
           self: false,
           ack: false
@@ -164,16 +167,27 @@ export function connectStaffComms(eventId, selfInfo, callbacks = {}) {
       const online = normalizePresence(staffChannel.presenceState())
       listeners.onPresence(online)
     })
-    .subscribe(async (status) => {
+
+  staffChannel = channel
+
+  ;(async () => {
+    try {
+      await supabase.realtime.setAuth()
+    } catch {
+      // ignore auth sync failure
+    }
+    if (staffChannel !== channel) return
+    channel.subscribe(async (status) => {
       isSubscribed = status === 'SUBSCRIBED'
-      if (isSubscribed && currentPresenceState) {
+      if (isSubscribed && currentPresenceState && staffChannel === channel) {
         try {
-          await staffChannel.track(currentPresenceState)
+          await channel.track(currentPresenceState)
         } catch {
           // ignore presence track failure
         }
       }
     })
+  })()
 }
 
 export async function updateStaffStation(station) {
@@ -340,15 +354,27 @@ export async function fetchVapidPublicKey({ force = false } = {}) {
 }
 
 export async function getStaffPushState() {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : ''
+  const isIos =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.navigator?.standalone === true ||
+      window.matchMedia?.('(display-mode: standalone)').matches === true)
+
   const supported =
     typeof window !== 'undefined' &&
     'Notification' in window &&
     'serviceWorker' in navigator &&
     'PushManager' in window
 
+  const iosNeedsHomeScreen = isIos && !isStandalone && !supported
+
   if (!supported) {
     return {
       supported: false,
+      iosNeedsHomeScreen,
       permission: 'unsupported',
       subscribed: false,
       endpoint: ''
@@ -374,6 +400,7 @@ export async function getStaffPushState() {
 
   return {
     supported: true,
+    iosNeedsHomeScreen: false,
     permission,
     subscribed,
     endpoint
@@ -462,30 +489,19 @@ export async function unsubscribeStaffPush() {
   }
 }
 
-// Akıllı Free-Tier Korumalı Arka Plan Push:
-// - Kişiye özel pingde hedef görevli şu an ön planda (visible) ise 0 Edge Function çağrısı yapar
-// - Genel pingde şu an ön planda aktif olan görevlileri hariç tutar (çift bildirim olmaz)
+// Güvenilir Arka Plan Push (iOS APNs & Android FCM):
+// - Stale presence yüzünden bildirim kaybını önlemek için yalnızca göndereni (fromId) hariç tutar
+// - 7 görevli x ~50 çağrı/gün = Supabase Free Tier'ın %0.01'inden azı
 export async function dispatchStaffBackgroundPush({
   packet,
   title,
-  body,
-  onlineStaff = []
+  body
 }) {
   if (!isSupabaseConfigured || !supabase || !packet) {
     return { skipped: true }
   }
 
-  if (packet.targetId && packet.targetId !== 'all') {
-    const targetOnline = onlineStaff.find((m) => m.user_id === packet.targetId)
-    if (targetOnline && targetOnline.visible) {
-      return { skipped: true, reason: 'target_in_foreground' }
-    }
-  }
-
-  const excludeUserIds = [
-    packet.fromId,
-    ...onlineStaff.filter((m) => m.visible).map((m) => m.user_id)
-  ].filter(Boolean)
+  const excludeUserIds = [packet.fromId].filter(Boolean)
 
   try {
     const { data, error } = await supabase.functions.invoke('send-staff-push', {
@@ -507,9 +523,68 @@ export async function dispatchStaffBackgroundPush({
   }
 }
 
-// Sekme arka plandayken Realtime üzerinden gelen pingi OS bildirimine düşürür
-// (Web Push ile aynı `tag: packet.id` kullandığı için çift bildirim oluşturmaz)
-export async function showLocalStaffNotification(packet, { title, body }) {
+// Kendi cihazında uçtan uca bildirim testi (Web Push abonesiyse gerçek APNs/FCM push, değilse SW bildirimi)
+export async function sendSelfTestPush({ title, body, isWebPushSubscribed = false }) {
+  const testId = `ping-test-${Date.now()}`
+
+  if (isWebPushSubscribed && isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase.functions.invoke('send-staff-push', {
+        method: 'POST',
+        body: {
+          id: testId,
+          title,
+          body,
+          urgency: 'normal',
+          testSelf: true,
+          url: './staff'
+        }
+      })
+      if (!error && data?.sent > 0) {
+        return { ok: true, mode: 'web-push' }
+      }
+    } catch {
+      // Yerel SW bildirimine düş
+    }
+  }
+
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    const iconUrl = new URL('icon-192.png', window.location.origin + import.meta.env.BASE_URL).href
+    const options = {
+      body: body || '',
+      tag: testId,
+      renotify: true,
+      silent: false,
+      icon: iconUrl,
+      badge: iconUrl,
+      vibrate: [160, 70, 160],
+      data: { id: testId }
+    }
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.ready
+        if (reg?.showNotification) {
+          await reg.showNotification(title, options)
+          return { ok: true, mode: 'local-sw' }
+        }
+      }
+      new Notification(title, options)
+      return { ok: true, mode: 'local' }
+    } catch {
+      return { ok: false, mode: 'none' }
+    }
+  }
+
+  return { ok: false, mode: 'no-permission' }
+}
+
+// Sekme arka plandayken (ve Web Push kurulu değilse) Realtime üzerinden gelen pingi OS bildirimine düşürür
+export async function showLocalStaffNotification(
+  packet,
+  { title, body },
+  { skipIfWebPush = false } = {}
+) {
+  if (skipIfWebPush) return
   if (
     typeof document === 'undefined' ||
     !document.hidden ||
@@ -520,11 +595,15 @@ export async function showLocalStaffNotification(packet, { title, body }) {
   }
 
   const isUrgent = packet?.urgency === 'urgent'
+  const iconUrl = new URL('icon-192.png', window.location.origin + import.meta.env.BASE_URL).href
   const options = {
     body: body || '',
     tag: packet?.id || 'medab-staff-ping',
     renotify: true,
-    vibrate: isUrgent ? [180, 60, 180, 60, 220] : [100, 50, 100],
+    silent: false,
+    icon: iconUrl,
+    badge: iconUrl,
+    vibrate: isUrgent ? [240, 80, 240, 80, 300] : [160, 70, 160],
     requireInteraction: isUrgent,
     data: { id: packet?.id || '' }
   }
@@ -537,7 +616,6 @@ export async function showLocalStaffNotification(packet, { title, body }) {
         return
       }
     }
-    // Masaüstü fallback
     new Notification(title, options)
   } catch {
     // ignore
@@ -545,10 +623,36 @@ export async function showLocalStaffNotification(packet, { title, body }) {
 }
 
 // ============================================================================
-// SES & TİTREŞİM (src/assets/nudge.mp3 + Web Audio fallback)
+// SES & TİTREŞİM (src/assets/nudge.mp3 + Web Audio fallback + bağımsız titreşim)
 // ============================================================================
 
+export function triggerPingVibration(urgent = false) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(urgent ? [240, 80, 240, 80, 300] : [140, 60, 140])
+      return true
+    }
+  } catch {
+    // ignore vibrate error
+  }
+  return false
+}
+
 export function unlockPingAudio() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    if (AudioCtx) {
+      if (!sharedAudioCtx) {
+        sharedAudioCtx = new AudioCtx()
+      }
+      if (sharedAudioCtx.state === 'suspended') {
+        sharedAudioCtx.resume().catch(() => {})
+      }
+    }
+  } catch {
+    // ignore
+  }
+
   if (audioUnlocked) return
   const audio = getNudgeAudio()
   if (!audio) return
@@ -576,7 +680,10 @@ function playSynthFallback(urgent = false) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext
     if (!AudioCtx) return
-    const ctx = new AudioCtx()
+    const ctx = sharedAudioCtx || new AudioCtx()
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {})
+    }
     const now = ctx.currentTime
 
     const notes = urgent ? [880, 1174.66, 880] : [587.33, 880]
@@ -586,37 +693,31 @@ function playSynthFallback(urgent = false) {
       osc.type = 'sine'
       osc.frequency.setValueAtTime(freq, now + i * 0.11)
       gain.gain.setValueAtTime(0.001, now + i * 0.11)
-      gain.gain.exponentialRampToValueAtTime(urgent ? 0.12 : 0.08, now + i * 0.11 + 0.02)
+      gain.gain.exponentialRampToValueAtTime(urgent ? 0.14 : 0.1, now + i * 0.11 + 0.02)
       gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.16)
       osc.connect(gain)
       gain.connect(ctx.destination)
       osc.start(now + i * 0.11)
       osc.stop(now + i * 0.11 + 0.18)
     })
-
-    setTimeout(() => {
-      ctx.close().catch(() => {})
-    }, 650)
   } catch {
     // ignore
   }
 }
 
-export function playZunePingTone(urgent = false) {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      navigator.vibrate(urgent ? [160, 60, 160, 60, 220] : [95, 45, 95])
-    }
-  } catch {
-    // ignore vibrate error
+export function playZunePingTone(urgent = false, { playSound = true, vibrate = true } = {}) {
+  if (vibrate) {
+    triggerPingVibration(urgent)
   }
+
+  if (!playSound) return
 
   const audio = getNudgeAudio()
   if (audio) {
     try {
       audio.pause()
       audio.currentTime = 0
-      audio.volume = urgent ? 1.0 : 0.85
+      audio.volume = urgent ? 1.0 : 0.9
       const playPromise = audio.play()
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => playSynthFallback(urgent))

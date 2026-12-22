@@ -33,6 +33,8 @@ const checkedInCount = computed(
   () => registrations.value.filter((r) => Boolean(r.checked_in_at)).length
 )
 
+const mealEnabled = computed(() => program.isModuleEnabled('yemek'))
+
 async function load() {
   loading.value = true
   try {
@@ -144,18 +146,20 @@ onMounted(load)
             {{ t('staff.approveCheckin') }}
           </button>
 
-          <span v-if="reg.meal_claimed_at" class="zune-tag zune-tag--warn">
-            {{ t('staff.mealClaimedBadge') }}
-          </span>
-          <button
-            v-else
-            type="button"
-            class="zune-action"
-            :disabled="busyId === `meal-${reg.id}`"
-            @click="handleManualMeal(reg)"
-          >
-            {{ t('staff.claimMeal') }}
-          </button>
+          <template v-if="mealEnabled">
+            <span v-if="reg.meal_claimed_at" class="zune-tag zune-tag--warn">
+              {{ t('staff.mealClaimedBadge') }}
+            </span>
+            <button
+              v-else
+              type="button"
+              class="zune-action"
+              :disabled="busyId === `meal-${reg.id}`"
+              @click="handleManualMeal(reg)"
+            >
+              {{ t('staff.claimMeal') }}
+            </button>
+          </template>
         </div>
       </article>
     </div>

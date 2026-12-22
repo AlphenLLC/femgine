@@ -1,12 +1,87 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useUiStore } from '@/stores/uiStore'
+import { useProgramStore } from '@/stores/programStore'
+import { useInstallPrompt } from '@/composables/useInstallPrompt'
 import { useI18n } from '@/i18n'
 
 const SEEN_KEY = 'medab_attendee_tutorial_seen_v1'
 
+function hasSeenTutorial() {
+  try {
+    if (localStorage.getItem(SEEN_KEY) === '1') return true
+  } catch {
+    // ignore
+  }
+  if (typeof document !== 'undefined') {
+    return document.cookie.split(';').some((p) => p.trim() === `${SEEN_KEY}=1`)
+  }
+  return false
+}
+
+function persistSeenTutorial() {
+  try {
+    localStorage.setItem(SEEN_KEY, '1')
+  } catch {
+    // ignore
+  }
+  if (typeof document !== 'undefined') {
+    try {
+      const secure = typeof window !== 'undefined' && window.location?.protocol === 'https:' ? '; Secure' : ''
+      document.cookie = `${SEEN_KEY}=1; Max-Age=2592000; Path=/; SameSite=Lax${secure}`
+    } catch {
+      // ignore
+    }
+  }
+}
+
 const ui = useUiStore()
+const program = useProgramStore()
 const { t } = useI18n()
+const {
+  isIos,
+  isNonSafariIos,
+  isStandalone,
+  canNativeInstall,
+  triggerNativeInstall
+} = useInstallPrompt()
+
+const mealEnabled = computed(() => program.isModuleEnabled('yemek'))
+const certEnabled = computed(() => Boolean(program.pulseConfig?.certificate_enabled))
+const showManualInstallSteps = ref(false)
+const installingApp = ref(false)
+
+async function handleTutorialInstall() {
+  if (canNativeInstall.value) {
+    installingApp.value = true
+    try {
+      const outcome = await triggerNativeInstall()
+      if (outcome === 'accepted') {
+        ui.showToast(t('a2hs.toastInstalled'), 'success')
+      }
+    } finally {
+      installingApp.value = false
+    }
+    return
+  }
+  showManualInstallSteps.value = !showManualInstallSteps.value
+}
+
+function stepTitle(key) {
+  if (key === 'badge' && !mealEnabled.value) return t('tutorial.badge.titleNoMeal')
+  return t(`tutorial.${key}.title`)
+}
+
+function stepBody(key) {
+  if (key === 'badge' && !mealEnabled.value) return t('tutorial.badge.bodyNoMeal')
+  if (key === 'menu' && !certEnabled.value) return t('tutorial.menu.bodyNoCert')
+  return t(`tutorial.${key}.body`)
+}
+
+function stepTip(key) {
+  if (key === 'badge' && !mealEnabled.value) return t('tutorial.badge.tipNoMeal')
+  return t(`tutorial.${key}.tip`)
+}
 
 const stepIndex = ref(0)
 const slideName = ref('help-pivot-next')
@@ -17,7 +92,8 @@ const STEPS = [
   { key: 'welcome', num: '01' },
   { key: 'badge', num: '02' },
   { key: 'live', num: '03' },
-  { key: 'menu', num: '04' }
+  { key: 'menu', num: '04' },
+  { key: 'install', num: '05' }
 ]
 
 const currentStep = computed(() => STEPS[stepIndex.value] || STEPS[0])
@@ -25,11 +101,7 @@ const isFirst = computed(() => stepIndex.value === 0)
 const isLast = computed(() => stepIndex.value === STEPS.length - 1)
 
 function markSeenAndClose() {
-  try {
-    localStorage.setItem(SEEN_KEY, '1')
-  } catch {
-    // ignore
-  }
+  persistSeenTutorial()
   ui.closeTutorial()
   stepIndex.value = 0
 }
@@ -78,13 +150,9 @@ function handleKey(e) {
 
 onMounted(() => {
   window.addEventListener('keydown', handleKey)
-  try {
-    if (localStorage.getItem(SEEN_KEY) !== '1') {
-      stepIndex.value = 0
-      ui.openTutorial()
-    }
-  } catch {
-    // ignore
+  if (!hasSeenTutorial()) {
+    stepIndex.value = 0
+    ui.openTutorial()
   }
 })
 
@@ -136,16 +204,52 @@ onUnmounted(() => {
               </span>
 
               <h1 class="metro-help__title">
-                {{ t(`tutorial.${currentStep.key}.title`) }}
+                {{ stepTitle(currentStep.key) }}
               </h1>
 
               <p class="metro-help__desc">
-                {{ t(`tutorial.${currentStep.key}.body`) }}
+                {{ stepBody(currentStep.key) }}
               </p>
+
+              <!-- Son adımda isteğe bağlı Ana Ekrana Ekle düğmesi -->
+              <div v-if="currentStep.key === 'install'" class="metro-help__install">
+                <span v-if="isStandalone" class="zune-tag zune-tag--ok">
+                  {{ t('a2hs.alreadyInstalled') }}
+                </span>
+
+                <template v-else>
+                  <div>
+                    <button
+                      type="button"
+                      class="zune-btn zune-btn--primary"
+                      :disabled="installingApp"
+                      @click="handleTutorialInstall"
+                    >
+                      {{ installingApp ? '...' : t('a2hs.installBtn') }}
+                    </button>
+                  </div>
+
+                  <div v-if="showManualInstallSteps" class="metro-help__install-steps">
+                    <template v-if="isIos">
+                      <p v-if="isNonSafariIos" class="metro-help__install-warn">
+                        {{ t('a2hs.openInSafari') }}
+                      </p>
+                      <p>1. {{ t('a2hs.step1') }}</p>
+                      <p>2. {{ t('a2hs.step2') }}</p>
+                    </template>
+                    <p v-else>{{ t('a2hs.manualBrowserHint') }}</p>
+                  </div>
+                </template>
+              </div>
 
               <aside class="metro-help__tip">
                 <span class="metro-help__tip-label">{{ t('tutorial.tipLabel') }}</span>
-                <p>{{ t(`tutorial.${currentStep.key}.tip`) }}</p>
+                <p>{{ stepTip(currentStep.key) }}</p>
+              </aside>
+
+              <aside v-if="currentStep.key === 'welcome'" class="metro-help__cookie">
+                <span class="metro-help__cookie-label">{{ t('common.cookieLabel') }}</span>
+                <p>{{ t('common.cookieNotice') }}</p>
               </aside>
             </article>
           </transition>
@@ -249,7 +353,7 @@ onUnmounted(() => {
 
 .metro-help__segments {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 0.35rem;
 }
 
@@ -322,6 +426,34 @@ onUnmounted(() => {
   }
 }
 
+.metro-help__install {
+  margin-top: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.metro-help__install-steps {
+  padding-left: 0.85rem;
+  border-left: 2px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-width: 44ch;
+
+  p {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: var(--text-body);
+  }
+}
+
+.metro-help__install-warn {
+  color: #f59e0b !important;
+}
+
 .metro-help__tip-label {
   display: block;
   font-size: 0.78rem;
@@ -329,6 +461,29 @@ onUnmounted(() => {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent-light);
+}
+
+.metro-help__cookie {
+  margin-top: 0.35rem;
+  padding: 0.15rem 0 0.15rem 0.95rem;
+  border-left: 2px solid var(--hairline);
+  max-width: 44ch;
+
+  p {
+    margin: 0.16rem 0 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--text-secondary);
+  }
+}
+
+.metro-help__cookie-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-body);
 }
 
 // Windows Phone 8 alt Application Bar
@@ -469,6 +624,7 @@ onUnmounted(() => {
   .metro-help__index,
   .metro-help__title,
   .metro-help__desc,
+  .metro-help__install,
   .metro-help__tip {
     transition:
       transform 0.26s var(--ease-metro-in),
@@ -479,6 +635,7 @@ onUnmounted(() => {
   .metro-help__index { transition-delay: 0ms; }
   .metro-help__title { transition-delay: 24ms; }
   .metro-help__desc { transition-delay: 52ms; }
+  .metro-help__install { transition-delay: 68ms; }
   .metro-help__tip { transition-delay: 82ms; }
 }
 
@@ -496,6 +653,7 @@ onUnmounted(() => {
   .metro-help__index,
   .metro-help__title,
   .metro-help__desc,
+  .metro-help__install,
   .metro-help__tip {
     opacity: 0;
     transform: translate3d(42px, 0, 0);
@@ -513,6 +671,7 @@ onUnmounted(() => {
   .metro-help__index,
   .metro-help__title,
   .metro-help__desc,
+  .metro-help__install,
   .metro-help__tip {
     opacity: 0;
     transform: translate3d(-42px, 0, 0);

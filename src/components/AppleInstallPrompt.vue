@@ -1,9 +1,11 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { computed, ref } from 'vue'
+import { useInstallPrompt } from '@/composables/useInstallPrompt'
+import { useUiStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
 
 const props = defineProps({
-  // 'banner' -> iOS Safari'de alt kenardan açılan tek seferlik Zune şeridi
+  // 'banner' -> Android ve iOS'ta alt kenardan açılan, çarpı ile kapatılabilen Metro şeridi
   // 'inline' -> Ayarlar veya Telsiz içinde sabit rehber satırı
   mode: {
     type: String,
@@ -16,111 +18,120 @@ const props = defineProps({
   }
 })
 
-const DISMISS_KEY = 'medab_ios_a2hs_dismissed_v1'
+const ui = useUiStore()
 const { t } = useI18n()
+const {
+  isIos,
+  isNonSafariIos,
+  isStandalone,
+  canNativeInstall,
+  bannerDismissed,
+  dismissBanner,
+  triggerNativeInstall
+} = useInstallPrompt()
 
-const isIos = ref(false)
-const isStandalone = ref(false)
-const isNonSafariIos = ref(false)
-const dismissed = ref(false)
-
-function detectPlatform() {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return
-  const ua = navigator.userAgent || ''
-  const iosDevice =
-    /iPad|iPhone|iPod/.test(ua) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  const standalone =
-    window.navigator.standalone === true ||
-    window.matchMedia?.('(display-mode: standalone)').matches === true
-
-  // Chrome (CriOS), Firefox (FxiOS), Edge (EdgiOS) üzerinde iOS'ta Ana Ekrana Ekle menüsü sınırlıdır
-  const nonSafari = iosDevice && /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)
-
-  isIos.value = iosDevice
-  isStandalone.value = standalone
-  isNonSafariIos.value = nonSafari
-
-  try {
-    dismissed.value = localStorage.getItem(DISMISS_KEY) === '1'
-  } catch {
-    dismissed.value = false
-  }
-}
+const installing = ref(false)
 
 const visible = computed(() => {
-  if (!isIos.value || isStandalone.value) return false
-  if (props.mode === 'banner' && dismissed.value) return false
-  return true
+  if (isStandalone.value) return false
+  if (props.mode === 'banner') {
+    if (bannerDismissed.value || ui.isTutorialOpen) return false
+    return isIos.value || canNativeInstall.value
+  }
+  return isIos.value || canNativeInstall.value
 })
 
-function dismiss() {
-  dismissed.value = true
+async function handleAndroidInstall() {
+  installing.value = true
   try {
-    localStorage.setItem(DISMISS_KEY, '1')
-  } catch {
-    // ignore
+    const outcome = await triggerNativeInstall()
+    if (outcome === 'accepted') {
+      ui.showToast(t('a2hs.toastInstalled'), 'success')
+    }
+  } finally {
+    installing.value = false
   }
 }
-
-onMounted(detectPlatform)
 </script>
 
 <template>
   <section
     v-if="visible"
-    class="ios-a2hs"
-    :class="mode === 'banner' ? 'ios-a2hs--banner' : 'ios-a2hs--inline'"
+    class="a2hs"
+    :class="mode === 'banner' ? 'a2hs--banner' : 'a2hs--inline'"
     :aria-label="t('a2hs.title')"
   >
-    <div class="ios-a2hs__head">
-      <div>
-        <strong class="ios-a2hs__title">{{ t('a2hs.title') }}</strong>
-        <p class="ios-a2hs__desc">
+    <div class="a2hs__head">
+      <div class="a2hs__copy">
+        <strong class="a2hs__title">{{ t('a2hs.title') }}</strong>
+        <p class="a2hs__desc">
           {{ staffHint ? t('a2hs.staffDesc') : t('a2hs.desc') }}
         </p>
       </div>
+
       <button
         v-if="mode === 'banner'"
         type="button"
-        class="zune-action zune-action--muted"
-        @click="dismiss"
+        class="a2hs__close"
+        :aria-label="t('common.close')"
+        :title="t('common.close')"
+        @click="dismissBanner"
       >
-        {{ t('common.close') }}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M6 6l12 12M18 6L6 18"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="square"
+          />
+        </svg>
       </button>
     </div>
 
-    <p v-if="isNonSafariIos" class="ios-a2hs__warn">
-      {{ t('a2hs.openInSafari') }}
-    </p>
+    <!-- Android / Chrome Doğrudan Yükleme -->
+    <div v-if="canNativeInstall" class="a2hs__android">
+      <button
+        type="button"
+        class="zune-btn zune-btn--primary zune-btn--sm"
+        :disabled="installing"
+        @click="handleAndroidInstall"
+      >
+        {{ installing ? '...' : t('a2hs.installBtn') }}
+      </button>
+    </div>
 
-    <ol class="ios-a2hs__steps">
-      <li>
-        <span class="ios-a2hs__icon" aria-hidden="true">
-          <!-- iOS Paylaş simgesi -->
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-            <path d="M12 3v12M12 3l-4 4M12 3l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
-            <path d="M5 12v8h14v-8" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
-          </svg>
-        </span>
-        <span>{{ t('a2hs.step1') }}</span>
-      </li>
-      <li>
-        <span class="ios-a2hs__icon" aria-hidden="true">
-          <!-- Ana Ekrana Ekle (+) simgesi -->
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-            <rect x="3" y="3" width="18" height="18" stroke="currentColor" stroke-width="2" />
-            <path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
-          </svg>
-        </span>
-        <span>{{ t('a2hs.step2') }}</span>
-      </li>
-    </ol>
+    <!-- iOS Safari Adımları -->
+    <template v-else-if="isIos">
+      <p v-if="isNonSafariIos" class="a2hs__warn">
+        {{ t('a2hs.openInSafari') }}
+      </p>
+
+      <ol class="a2hs__steps">
+        <li>
+          <span class="a2hs__icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <path d="M12 3v12M12 3l-4 4M12 3l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+              <path d="M5 12v8h14v-8" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+            </svg>
+          </span>
+          <span>{{ t('a2hs.step1') }}</span>
+        </li>
+        <li>
+          <span class="a2hs__icon" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="3" width="18" height="18" stroke="currentColor" stroke-width="2" />
+              <path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+            </svg>
+          </span>
+          <span>{{ t('a2hs.step2') }}</span>
+        </li>
+      </ol>
+    </template>
   </section>
 </template>
 
 <style scoped lang="scss">
-.ios-a2hs--banner {
+.a2hs--banner {
   position: fixed;
   left: 0;
   right: 0;
@@ -131,20 +142,24 @@ onMounted(detectPlatform)
   padding: 0.9rem 1.15rem calc(0.95rem + env(safe-area-inset-bottom, 0px));
 }
 
-.ios-a2hs--inline {
+.a2hs--inline {
   padding: 0.2rem 0 0.2rem 0.85rem;
   border-left: 2px solid var(--accent-bright);
 }
 
-.ios-a2hs__head {
+.a2hs__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.85rem;
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.6rem;
 }
 
-.ios-a2hs__title {
+.a2hs__copy {
+  flex: 1 1 auto;
+}
+
+.a2hs__title {
   display: block;
   font-size: 1.02rem;
   font-weight: 400;
@@ -152,20 +167,43 @@ onMounted(detectPlatform)
   color: var(--text-primary);
 }
 
-.ios-a2hs__desc {
+.a2hs__desc {
   margin: 0.15rem 0 0;
   font-size: 0.82rem;
   color: var(--text-secondary);
   line-height: 1.4;
 }
 
-.ios-a2hs__warn {
+.a2hs__close {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  margin: -0.25rem -0.35rem 0 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition: color 0.14s ease, background-color 0.14s ease;
+
+  &:hover {
+    color: var(--text-primary);
+    background: var(--surface-1);
+  }
+}
+
+.a2hs__android {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.a2hs__warn {
   margin: 0 0 0.55rem;
   font-size: 0.82rem;
   color: #f59e0b;
 }
 
-.ios-a2hs__steps {
+.a2hs__steps {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -182,7 +220,7 @@ onMounted(detectPlatform)
   }
 }
 
-.ios-a2hs__icon {
+.a2hs__icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;

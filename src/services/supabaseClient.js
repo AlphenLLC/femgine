@@ -48,16 +48,20 @@ export const DEFAULT_ENABLED_MODULES = [
   'program',
   'anket',
   'soru-cevap',
-  'yemek',
   'destek',
   'nabiz'
 ]
 
 export const DEFAULT_PULSE_CONFIG = {
   show_certificate_card: true,
+  certificate_enabled: false,
+  feedback_enabled: true,
+  profile_qr_enabled: true,
+  auto_schedule: true,
+  schedule_offset_min: 0,
   require_checkin: true,
   require_meal: false,
-  min_session_ratings: 2,
+  min_session_ratings: 0,
   min_custom_responses: 0
 }
 

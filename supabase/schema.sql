@@ -1205,3 +1205,779 @@ $$;
 
 revoke all on function public.get_module_audit_summary(uuid) from public;
 grant execute on function public.get_module_audit_summary(uuid) to authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 9. ANONİM SORU GÖNDEREN KİMLİĞİ (YALNIZCA STAFF MODERASYONU GÖRÜR)
+-- ----------------------------------------------------------------------------
+create table if not exists public.qa_message_identities (
+  message_id uuid primary key references public.qa_messages(id) on delete cascade,
+  sender_name text not null,
+  sender_token text not null default '',
+  is_anonymous boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+alter table public.qa_message_identities enable row level security;
+
+revoke all on public.qa_message_identities from anon;
+grant select on public.qa_message_identities to authenticated;
+
+drop policy if exists "qa_message_identities_staff_read" on public.qa_message_identities;
+create policy "qa_message_identities_staff_read"
+  on public.qa_message_identities
+  for select
+  to authenticated
+  using ((select private.is_staff()));
+
+create or replace function public.submit_qa_question(
+  p_event_id uuid,
+  p_body text,
+  p_is_anonymous boolean default true,
+  p_sender_token text default null,
+  p_sender_name text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_body text := trim(coalesce(p_body, ''));
+  v_token text := upper(trim(coalesce(p_sender_token, '')));
+  v_real_name text;
+  v_public_author text;
+  v_msg public.qa_messages%rowtype;
+begin
+  if length(v_body) < 3 then
+    raise exception 'Sorunuz en az 3 karakter olmalıdır.';
+  end if;
+
+  if length(v_body) > 500 then
+    v_body := left(v_body, 500);
+  end if;
+
+  if v_token <> '' then
+    select r.full_name
+    into v_real_name
+    from public.registrations r
+    where r.event_id = p_event_id
+      and (r.checkin_token = v_token or r.meal_token = v_token)
+    limit 1;
+  end if;
+
+  v_real_name := coalesce(nullif(trim(v_real_name), ''), nullif(trim(coalesce(p_sender_name, '')), ''), 'Katılımcı');
+  v_public_author := case when coalesce(p_is_anonymous, true) then 'Anonim' else v_real_name end;
+
+  insert into public.qa_messages (event_id, body, author_label, vote_count, status)
+  values (p_event_id, v_body, v_public_author, 0, 'pending')
+  returning * into v_msg;
+
+  insert into public.qa_message_identities (message_id, sender_name, sender_token, is_anonymous)
+  values (v_msg.id, v_real_name, v_token, coalesce(p_is_anonymous, true));
+
+  return jsonb_build_object(
+    'id', v_msg.id,
+    'event_id', v_msg.event_id,
+    'body', v_msg.body,
+    'author_label', v_msg.author_label,
+    'vote_count', v_msg.vote_count,
+    'status', v_msg.status,
+    'created_at', v_msg.created_at
+  );
+end;
+$$;
+
+revoke all on function public.submit_qa_question(uuid, text, boolean, text, text) from public;
+grant execute on function public.submit_qa_question(uuid, text, boolean, text, text) to anon, authenticated;
+
+create or replace function public.get_staff_qa_messages(p_event_id uuid)
+returns table (
+  id uuid,
+  event_id uuid,
+  body text,
+  author_label text,
+  sender_name text,
+  sender_token text,
+  is_anonymous boolean,
+  vote_count integer,
+  status text,
+  created_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not (select private.is_staff()) then
+    raise exception 'Bu işlem yalnızca görevlilere açıktır.';
+  end if;
+
+  return query
+  select
+    m.id,
+    m.event_id,
+    m.body,
+    m.author_label,
+    coalesce(i.sender_name, m.author_label) as sender_name,
+    coalesce(i.sender_token, '') as sender_token,
+    coalesce(i.is_anonymous, (m.author_label = 'Anonim')) as is_anonymous,
+    m.vote_count,
+    m.status,
+    m.created_at
+  from public.qa_messages m
+  left join public.qa_message_identities i on i.message_id = m.id
+  where m.event_id = p_event_id
+  order by m.vote_count desc, m.created_at desc;
+end;
+$$;
+
+revoke all on function public.get_staff_qa_messages(uuid) from public;
+grant execute on function public.get_staff_qa_messages(uuid) to authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 10. ARA GÖREVLİ YETKİSİ: staff_profiles.can_manage_menus (DEFAULT FALSE)
+-- ----------------------------------------------------------------------------
+alter table public.staff_profiles
+  add column if not exists can_manage_menus boolean not null default false;
+
+create or replace function private.can_manage_menus()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.staff_profiles sp
+    where sp.user_id = (select auth.uid())
+      and sp.role = 'staff'
+      and sp.can_manage_menus = true
+  );
+$$;
+
+revoke all on function private.can_manage_menus() from public;
+grant execute on function private.can_manage_menus() to anon, authenticated;
+
+create or replace function private.guard_events_enabled_modules()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.enabled_modules is distinct from old.enabled_modules then
+    if (select auth.uid()) is not null and not (select private.can_manage_menus()) then
+      raise exception 'Katılımcı menülerini değiştirme yetkiniz bulunmuyor.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_guard_events_enabled_modules on public.events;
+create trigger trg_guard_events_enabled_modules
+  before update on public.events
+  for each row
+  execute function private.guard_events_enabled_modules();
+
+
+-- ----------------------------------------------------------------------------
+-- 11. TELEFON NUMARASI (BAŞINDA 0 OLMADAN) VEYA KOD İLE GİRİŞ NORMALİZASYONU
+-- ----------------------------------------------------------------------------
+create or replace function private.normalize_checkin_identifier(p_raw text)
+returns text
+language plpgsql
+immutable
+set search_path = public
+as $$
+declare
+  v_trim text := trim(coalesce(p_raw, ''));
+  v_digits text;
+begin
+  if v_trim = '' then
+    return '';
+  end if;
+
+  if v_trim ~ '^[0-9\s\+\-\(\)]+$' then
+    v_digits := regexp_replace(v_trim, '[^0-9]', '', 'g');
+    if length(v_digits) = 12 and left(v_digits, 2) = '90' then
+      v_digits := substring(v_digits from 3);
+    elsif length(v_digits) = 13 and left(v_digits, 3) = '090' then
+      v_digits := substring(v_digits from 4);
+    elsif length(v_digits) = 11 and left(v_digits, 1) = '0' then
+      v_digits := substring(v_digits from 2);
+    end if;
+    return v_digits;
+  end if;
+
+  return upper(v_trim);
+end;
+$$;
+
+revoke all on function private.normalize_checkin_identifier(text) from public;
+grant execute on function private.normalize_checkin_identifier(text) to anon, authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 12. GENEL ETKİNLİK GERİ BİLDİRİMLERİ (KATILIMCIDAN SERBEST GERİ BİLDİRİM)
+-- ----------------------------------------------------------------------------
+create table if not exists public.event_feedback (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references public.events(id) on delete cascade,
+  voter_token text not null,
+  sender_name text not null default '',
+  is_anonymous boolean not null default false,
+  rating smallint check (rating is null or (rating >= 1 and rating <= 5)),
+  body text not null check (char_length(trim(body)) >= 2 and char_length(body) <= 1000),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_event_feedback_event_created
+  on public.event_feedback (event_id, created_at desc);
+
+alter table public.event_feedback enable row level security;
+
+revoke all on public.event_feedback from public, anon;
+grant select, delete on public.event_feedback to authenticated;
+
+drop policy if exists "event_feedback_staff_read" on public.event_feedback;
+create policy "event_feedback_staff_read"
+  on public.event_feedback
+  for select
+  to authenticated
+  using ((select private.is_staff()));
+
+drop policy if exists "event_feedback_staff_delete" on public.event_feedback;
+create policy "event_feedback_staff_delete"
+  on public.event_feedback
+  for delete
+  to authenticated
+  using ((select private.is_staff()));
+
+create or replace function public.submit_event_feedback(
+  p_event_id uuid,
+  p_voter_token text,
+  p_body text,
+  p_rating smallint default null,
+  p_is_anonymous boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_norm text := private.normalize_checkin_identifier(p_voter_token);
+  v_body text := left(trim(coalesce(p_body, '')), 1000);
+  v_reg public.registrations%rowtype;
+  v_row public.event_feedback%rowtype;
+begin
+  if v_norm = '' then
+    return jsonb_build_object(
+      'ok', false,
+      'message', 'Geri bildirim göndermek için katılımcı girişi gereklidir.'
+    );
+  end if;
+
+  if char_length(v_body) < 2 then
+    return jsonb_build_object(
+      'ok', false,
+      'message', 'Lütfen en az 2 karakterlik bir geri bildirim yazın.'
+    );
+  end if;
+
+  if p_rating is not null and (p_rating < 1 or p_rating > 5) then
+    return jsonb_build_object(
+      'ok', false,
+      'message', 'Puan 1 ile 5 arasında olmalıdır.'
+    );
+  end if;
+
+  select * into v_reg
+    from public.registrations
+   where event_id = p_event_id
+     and (checkin_token = v_norm or meal_token = v_norm)
+   limit 1;
+
+  if not found then
+    return jsonb_build_object(
+      'ok', false,
+      'message', 'Katılımcı kaydı doğrulanamadı.'
+    );
+  end if;
+
+  insert into public.event_feedback (
+    event_id,
+    voter_token,
+    sender_name,
+    is_anonymous,
+    rating,
+    body
+  )
+  values (
+    p_event_id,
+    v_reg.checkin_token,
+    v_reg.full_name,
+    coalesce(p_is_anonymous, false),
+    p_rating,
+    v_body
+  )
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'ok', true,
+    'message', 'Geri bildiriminiz iletildi.',
+    'feedback', jsonb_build_object(
+      'id', v_row.id,
+      'rating', v_row.rating,
+      'body', v_row.body,
+      'is_anonymous', v_row.is_anonymous,
+      'created_at', v_row.created_at
+    )
+  );
+end;
+$$;
+
+revoke all on function public.submit_event_feedback(uuid, text, text, smallint, boolean) from public;
+grant execute on function public.submit_event_feedback(uuid, text, text, smallint, boolean) to anon, authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 13. KATILIMCI "SORULARIM" GÖRÜNTÜLEME & SİLME RPC'LERİ
+-- ----------------------------------------------------------------------------
+create index if not exists idx_qa_message_identities_sender_token
+  on public.qa_message_identities (sender_token);
+
+create or replace function public.get_my_qa_messages(
+  p_event_id uuid,
+  p_sender_token text
+)
+returns table (
+  id uuid,
+  event_id uuid,
+  body text,
+  author_label text,
+  is_anonymous boolean,
+  vote_count integer,
+  status text,
+  created_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_norm text := private.normalize_checkin_identifier(p_sender_token);
+  v_canon_token text;
+begin
+  if v_norm = '' then
+    return;
+  end if;
+
+  select r.checkin_token
+    into v_canon_token
+    from public.registrations r
+   where r.event_id = p_event_id
+     and (r.checkin_token = v_norm or r.meal_token = v_norm)
+   limit 1;
+
+  if v_canon_token is null then
+    return;
+  end if;
+
+  return query
+  select
+    m.id,
+    m.event_id,
+    m.body,
+    m.author_label,
+    i.is_anonymous,
+    m.vote_count,
+    m.status,
+    m.created_at
+  from public.qa_message_identities i
+  join public.qa_messages m on m.id = i.message_id
+  where m.event_id = p_event_id
+    and i.sender_token = v_canon_token
+  order by m.created_at desc;
+end;
+$$;
+
+revoke all on function public.get_my_qa_messages(uuid, text) from public;
+grant execute on function public.get_my_qa_messages(uuid, text) to anon, authenticated;
+
+create or replace function public.delete_my_qa_message(
+  p_message_id uuid,
+  p_sender_token text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_norm text := private.normalize_checkin_identifier(p_sender_token);
+  v_msg public.qa_messages%rowtype;
+  v_canon_token text;
+begin
+  if v_norm = '' then
+    return jsonb_build_object('ok', false, 'message', 'Oturum doğrulanamadı.');
+  end if;
+
+  select * into v_msg
+    from public.qa_messages
+   where id = p_message_id
+   for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'message', 'Soru bulunamadı.');
+  end if;
+
+  select r.checkin_token
+    into v_canon_token
+    from public.registrations r
+   where r.event_id = v_msg.event_id
+     and (r.checkin_token = v_norm or r.meal_token = v_norm)
+   limit 1;
+
+  if v_canon_token is null or not exists (
+    select 1
+      from public.qa_message_identities i
+     where i.message_id = p_message_id
+       and i.sender_token = v_canon_token
+  ) then
+    return jsonb_build_object('ok', false, 'message', 'Bu soruyu silme yetkiniz bulunmuyor.');
+  end if;
+
+  delete from public.qa_messages where id = p_message_id;
+
+  return jsonb_build_object(
+    'ok', true,
+    'message', 'Sorunuz silindi.',
+    'event_id', v_msg.event_id
+  );
+end;
+$$;
+
+revoke all on function public.delete_my_qa_message(uuid, text) from public;
+grant execute on function public.delete_my_qa_message(uuid, text) to anon, authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 14. ETKİNLİK GÜNÜ GÜVENLİK SERTLEŞTİRMESİ (EN AZ YETKİ + SAHTE TOKEN ENGELİ)
+-- ----------------------------------------------------------------------------
+revoke truncate, trigger, references on all tables in schema public from public, anon, authenticated;
+revoke insert on public.qa_messages from anon;
+revoke all on function private.guard_events_enabled_modules() from public, anon, authenticated;
+
+drop policy if exists "qa_messages_insert" on public.qa_messages;
+drop policy if exists "qa_messages_staff_insert" on public.qa_messages;
+create policy "qa_messages_staff_insert"
+  on public.qa_messages
+  for insert
+  to authenticated
+  with check ((select private.is_staff()));
+
+drop policy if exists "poll_options_read" on public.poll_options;
+create policy "poll_options_read"
+  on public.poll_options
+  for select
+  using (
+    exists (
+      select 1
+      from public.polls p
+      where p.id = poll_options.poll_id
+        and (p.is_active = true or p.is_closed = true)
+    )
+    or (select private.is_staff())
+  );
+
+drop policy if exists "staff_comms_realtime_select" on realtime.messages;
+create policy "staff_comms_realtime_select"
+  on realtime.messages
+  for select
+  to authenticated
+  using (
+    realtime.topic() like 'medab-staff-comms:%'
+    and (select private.is_staff())
+  );
+
+drop policy if exists "staff_comms_realtime_insert" on realtime.messages;
+create policy "staff_comms_realtime_insert"
+  on realtime.messages
+  for insert
+  to authenticated
+  with check (
+    realtime.topic() like 'medab-staff-comms:%'
+    and (select private.is_staff())
+  );
+
+
+-- ----------------------------------------------------------------------------
+-- 15. ANKET OY DEĞİŞTİRME & SORU-CEVAP OY GERİ ÇEKME RPC'LERİ
+-- ----------------------------------------------------------------------------
+create or replace function public.cast_poll_vote(
+  p_poll_id uuid,
+  p_option_id uuid,
+  p_voter_token text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_poll public.polls%rowtype;
+  v_opt public.poll_options%rowtype;
+  v_existing_option_id uuid;
+  v_norm text := private.normalize_checkin_identifier(p_voter_token);
+  v_canon_voter text;
+begin
+  if v_norm = '' then
+    return jsonb_build_object(
+      'ok', false,
+      'status', 'invalid_voter',
+      'message', 'Oy kullanmak için önce giriş yapmalısınız.'
+    );
+  end if;
+
+  select * into v_poll
+    from public.polls
+   where id = p_poll_id;
+
+  if not found or not v_poll.is_active or v_poll.is_closed then
+    return jsonb_build_object(
+      'ok', false,
+      'status', 'closed',
+      'message', 'Bu anket şu anda oylamaya açık değil.'
+    );
+  end if;
+
+  select r.checkin_token into v_canon_voter
+    from public.registrations r
+   where r.event_id = v_poll.event_id
+     and (r.checkin_token = v_norm or r.meal_token = v_norm)
+   limit 1;
+
+  if v_canon_voter is null then
+    return jsonb_build_object(
+      'ok', false,
+      'status', 'invalid_voter',
+      'message', 'Oy kullanmak için kayıtlı bir katılımcı hesabı gereklidir.'
+    );
+  end if;
+
+  if not exists (
+    select 1
+      from public.poll_options
+     where id = p_option_id
+       and poll_id = p_poll_id
+  ) then
+    return jsonb_build_object(
+      'ok', false,
+      'status', 'invalid_option',
+      'message', 'Seçilen anket seçeneği geçersiz.'
+    );
+  end if;
+
+  select pv.option_id
+    into v_existing_option_id
+    from public.poll_votes pv
+   where pv.poll_id = p_poll_id
+     and pv.voter_token = v_canon_voter
+   for update;
+
+  if found then
+    if v_existing_option_id = p_option_id then
+      select * into v_opt
+        from public.poll_options
+       where id = p_option_id;
+
+      return jsonb_build_object(
+        'ok', true,
+        'status', 'same_option',
+        'message', 'Bu seçenek zaten seçili.',
+        'option', to_jsonb(v_opt)
+      );
+    end if;
+
+    perform 1
+      from public.poll_options
+     where id in (v_existing_option_id, p_option_id)
+     order by id
+     for update;
+
+    update public.poll_options
+       set vote_count = greatest(0, vote_count - 1)
+     where id = v_existing_option_id;
+
+    update public.poll_votes
+       set option_id = p_option_id
+     where poll_id = p_poll_id
+       and voter_token = v_canon_voter;
+
+    update public.poll_options
+       set vote_count = vote_count + 1
+     where id = p_option_id
+    returning * into v_opt;
+
+    return jsonb_build_object(
+      'ok', true,
+      'status', 'changed',
+      'message', 'Oyunuz değiştirildi.',
+      'previous_option_id', v_existing_option_id,
+      'option', to_jsonb(v_opt)
+    );
+  end if;
+
+  select * into v_opt
+    from public.poll_options
+   where id = p_option_id
+     and poll_id = p_poll_id
+   for update;
+
+  begin
+    insert into public.poll_votes (poll_id, option_id, voter_token)
+    values (p_poll_id, p_option_id, v_canon_voter);
+  exception
+    when unique_violation then
+      select pv.option_id
+        into v_existing_option_id
+        from public.poll_votes pv
+       where pv.poll_id = p_poll_id
+         and pv.voter_token = v_canon_voter
+       for update;
+
+      if v_existing_option_id = p_option_id then
+        return jsonb_build_object(
+          'ok', true,
+          'status', 'same_option',
+          'message', 'Bu seçenek zaten seçili.',
+          'option', to_jsonb(v_opt)
+        );
+      end if;
+
+      perform 1
+        from public.poll_options
+       where id in (v_existing_option_id, p_option_id)
+       order by id
+       for update;
+
+      update public.poll_options
+         set vote_count = greatest(0, vote_count - 1)
+       where id = v_existing_option_id;
+
+      update public.poll_votes
+         set option_id = p_option_id
+       where poll_id = p_poll_id
+         and voter_token = v_canon_voter;
+
+      update public.poll_options
+         set vote_count = vote_count + 1
+       where id = p_option_id
+      returning * into v_opt;
+
+      return jsonb_build_object(
+        'ok', true,
+        'status', 'changed',
+        'message', 'Oyunuz değiştirildi.',
+        'previous_option_id', v_existing_option_id,
+        'option', to_jsonb(v_opt)
+      );
+  end;
+
+  update public.poll_options
+     set vote_count = vote_count + 1
+   where id = p_option_id
+  returning * into v_opt;
+
+  return jsonb_build_object(
+    'ok', true,
+    'status', 'voted',
+    'message', 'Oyunuz kaydedildi.',
+    'option', to_jsonb(v_opt)
+  );
+end;
+$$;
+
+revoke all on function public.cast_poll_vote(uuid, uuid, text) from public;
+grant execute on function public.cast_poll_vote(uuid, uuid, text) to anon, authenticated;
+
+create or replace function public.upvote_qa_message(
+  p_message_id uuid,
+  p_voter_token text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_msg public.qa_messages%rowtype;
+  v_norm text := private.normalize_checkin_identifier(p_voter_token);
+  v_canon_voter text;
+begin
+  if v_norm = '' then
+    return jsonb_build_object('ok', false, 'status', 'invalid_voter', 'message', 'Oy vermek için giriş yapmalısınız.');
+  end if;
+
+  select * into v_msg
+    from public.qa_messages
+   where id = p_message_id
+     and status in ('approved', 'answered')
+   for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'status', 'not_found', 'message', 'Soru bulunamadı.');
+  end if;
+
+  select r.checkin_token into v_canon_voter
+    from public.registrations r
+   where r.event_id = v_msg.event_id
+     and (r.checkin_token = v_norm or r.meal_token = v_norm)
+   limit 1;
+
+  if v_canon_voter is null then
+    return jsonb_build_object('ok', false, 'status', 'invalid_voter', 'message', 'Katılımcı kaydı doğrulanamadı.');
+  end if;
+
+  delete from public.qa_votes
+   where message_id = p_message_id
+     and voter_token = v_canon_voter;
+
+  if found then
+    update public.qa_messages
+       set vote_count = greatest(0, vote_count - 1)
+     where id = p_message_id
+    returning * into v_msg;
+
+    return jsonb_build_object(
+      'ok', true,
+      'status', 'removed',
+      'message', 'Oyunuz geri alındı.',
+      'message_row', to_jsonb(v_msg)
+    );
+  end if;
+
+  insert into public.qa_votes (message_id, voter_token)
+  values (p_message_id, v_canon_voter);
+
+  update public.qa_messages
+     set vote_count = vote_count + 1
+   where id = p_message_id
+  returning * into v_msg;
+
+  return jsonb_build_object(
+    'ok', true,
+    'status', 'upvoted',
+    'message', 'Oy eklendi.',
+    'message_row', to_jsonb(v_msg)
+  );
+end;
+$$;
+
+revoke all on function public.upvote_qa_message(uuid, text) from public;
+grant execute on function public.upvote_qa_message(uuid, text) to anon, authenticated;

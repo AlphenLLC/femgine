@@ -87,6 +87,17 @@ async function handleReload() {
       </button>
     </div>
 
+    <div v-if="program.scheduleOffsetMin !== 0" class="zune-note program-delay-note">
+      <strong class="zune-num">
+        {{
+          program.scheduleOffsetMin > 0
+            ? t('program.delayPlus', { n: program.scheduleOffsetMin })
+            : t('program.delayMinus', { n: Math.abs(program.scheduleOffsetMin) })
+        }}
+      </strong>
+      <span>{{ t('program.delayHint') }}</span>
+    </div>
+
     <div v-if="filteredSlots.length === 0" class="zune-empty">
       <strong>{{ filterMode === 'saved' ? t('program.emptySavedTitle') : t('program.emptyAllTitle') }}</strong>
       {{ filterMode === 'saved' ? t('program.emptySavedDesc') : t('program.emptyAllDesc') }}

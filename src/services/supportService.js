@@ -298,12 +298,91 @@ export async function fetchPulseAnswers(eventId) {
   return data || []
 }
 
+// ----------------------------------------------------------------------------
+// Genel Etkinlik Geri Bildirimleri (Katılımcıdan Serbest Geri Bildirim)
+// ----------------------------------------------------------------------------
+
+export async function submitEventFeedback(
+  eventId,
+  { voterToken, body, rating = null, isAnonymous = false }
+) {
+  const targetEventId = eventId || (await getActiveEventId())
+  const cleanBody = String(body || '').trim()
+  if (cleanBody.length < 2) {
+    throw new Error('Lütfen en az 2 karakterlik bir geri bildirim yazın.')
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    const state = readDemoState()
+    if (!Array.isArray(state.eventFeedback)) state.eventFeedback = []
+    const item = {
+      id: `fb-${Date.now()}`,
+      event_id: targetEventId,
+      voter_token: voterToken || 'demo',
+      sender_name: 'Katılımcı',
+      is_anonymous: Boolean(isAnonymous),
+      rating: rating != null ? Number(rating) : null,
+      body: cleanBody,
+      created_at: new Date().toISOString()
+    }
+    state.eventFeedback.unshift(item)
+    writeDemoState(state, 'pulse')
+    return { ok: true, message: 'Geri bildiriminiz iletildi.', feedback: item }
+  }
+
+  const { data, error } = await supabase.rpc('submit_event_feedback', {
+    p_event_id: targetEventId,
+    p_voter_token: voterToken,
+    p_body: cleanBody,
+    p_rating: rating != null ? Number(rating) : null,
+    p_is_anonymous: Boolean(isAnonymous)
+  })
+
+  if (error) throw error
+  if (data?.ok) {
+    await broadcastPing(targetEventId, 'pulse_staff')
+  }
+  return data
+}
+
+export async function fetchEventFeedback(eventId) {
+  const targetEventId = eventId || (await getActiveEventId())
+
+  if (!isSupabaseConfigured || !supabase) {
+    return readDemoState().eventFeedback || []
+  }
+
+  const { data, error } = await supabase
+    .from('event_feedback')
+    .select('id, event_id, voter_token, sender_name, is_anonymous, rating, body, created_at')
+    .eq('event_id', targetEventId)
+    .order('created_at', { ascending: false })
+
+  if (error) throw error
+  return data || []
+}
+
+export async function deleteEventFeedback(feedbackId) {
+  if (!isSupabaseConfigured || !supabase) {
+    const state = readDemoState()
+    state.eventFeedback = (state.eventFeedback || []).filter((f) => f.id !== feedbackId)
+    writeDemoState(state, 'pulse')
+    return true
+  }
+
+  const { error } = await supabase.from('event_feedback').delete().eq('id', feedbackId)
+  if (error) throw error
+  return true
+}
+
 export function subscribePulseQuestions(eventId, onUpdate, { forStaff = false } = {}) {
   const unsubPublic = onRealtimeTopic(eventId, 'pulse', () => {
-    withJitter(onUpdate)
+    withJitter(onUpdate, 350, 1100, `pulse:${eventId || 'default'}`)
   })
   if (!forStaff) return unsubPublic
-  const unsubStaff = onRealtimeTopic(eventId, 'pulse_staff', onUpdate)
+  const unsubStaff = onRealtimeTopic(eventId, 'pulse_staff', () => {
+    withJitter(onUpdate, 250, 600, `pulse_staff:${eventId || 'default'}`)
+  })
   return () => {
     unsubPublic()
     unsubStaff()

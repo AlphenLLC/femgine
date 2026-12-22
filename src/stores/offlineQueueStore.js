@@ -2,7 +2,12 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { castPollVote } from '@/services/pollService'
 import { submitQuestion, upvoteQuestion } from '@/services/qaService'
-import { submitSupportTicket, submitPulseRating, submitPulseAnswer } from '@/services/supportService'
+import {
+  submitSupportTicket,
+  submitPulseRating,
+  submitPulseAnswer,
+  submitEventFeedback
+} from '@/services/supportService'
 import { verifyQrCheckin, claimMealCoupon } from '@/services/qrService'
 
 const QUEUE_KEY = 'medab_offline_queue_v1'
@@ -65,7 +70,13 @@ export const useOfflineQueueStore = defineStore('offlineQueue', () => {
       case 'poll_vote':
         return castPollVote(p.pollId, p.optionId, p.voterToken)
       case 'qa_submit':
-        return submitQuestion(p.eventId, { body: p.body, authorLabel: p.authorLabel })
+        return submitQuestion(p.eventId, {
+          body: p.body,
+          authorLabel: p.authorLabel,
+          isAnonymous: p.isAnonymous,
+          senderToken: p.senderToken,
+          senderName: p.senderName
+        })
       case 'qa_upvote':
         return upvoteQuestion(p.messageId, p.voterToken)
       case 'support_ticket':
@@ -74,6 +85,8 @@ export const useOfflineQueueStore = defineStore('offlineQueue', () => {
         return submitPulseRating(p.eventId, p)
       case 'pulse_answer':
         return submitPulseAnswer(p.eventId, p)
+      case 'event_feedback':
+        return submitEventFeedback(p.eventId, p)
       case 'qr_checkin':
         return verifyQrCheckin(p.token)
       case 'meal_claim':

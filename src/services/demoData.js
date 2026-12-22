@@ -21,15 +21,15 @@ function createInitialState() {
         "program",
         "anket",
         "soru-cevap",
-        "yemek",
         "destek",
         "nabiz",
       ],
       pulse_config: {
         show_certificate_card: true,
+        certificate_enabled: false,
         require_checkin: true,
         require_meal: false,
-        min_session_ratings: 2,
+        min_session_ratings: 0,
         min_custom_responses: 0,
       },
     },
@@ -216,6 +216,7 @@ function createInitialState() {
     pulseRatings: {},
     pulseQuestions: [],
     pulseAnswers: [],
+    eventFeedback: [],
     auditLogs: [
       {
         id: "log-1",
