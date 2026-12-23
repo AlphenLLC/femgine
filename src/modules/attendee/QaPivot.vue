@@ -8,6 +8,7 @@ import {
   upvoteQuestion,
   subscribeQuestions
 } from '@/services/qaService'
+import { onBusReconnect } from '@/services/realtimeBus'
 import { useProgramStore } from '@/stores/programStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
@@ -35,6 +36,9 @@ const confirmDeleteId = ref(null)
 const deletingId = ref(null)
 
 let unsubscribe = null
+let unsubReconnect = null
+let hiddenAt = 0
+let lastResumeLoadAt = 0
 
 function loadUpvoted() {
   try {
@@ -252,22 +256,79 @@ async function handleUpvote(msg) {
   }
 }
 
+function handleRealtimeQaPing(payload = {}) {
+  // Silinen soruyu 0 DB sorgusuyla anında ekrandan kaldır
+  if (payload?.action === 'deleted' && payload?.messageId) {
+    questions.value = questions.value.filter((q) => q.id !== payload.messageId)
+    myQuestions.value = myQuestions.value.filter((q) => q.id !== payload.messageId)
+    return
+  }
+
+  // Oy sayısını 0 DB sorgusuyla anında güncelle
+  if (payload?.action === 'vote' && payload?.messageId && typeof payload?.vote_count === 'number') {
+    const pub = questions.value.find((q) => q.id === payload.messageId)
+    if (pub) pub.vote_count = payload.vote_count
+    const mine = myQuestions.value.find((q) => q.id === payload.messageId)
+    if (mine) mine.vote_count = payload.vote_count
+    return
+  }
+
+  // Gizlenen soruyu 0 DB sorgusuyla kaldır; onaylanan/yanıtlananı tazele
+  if (payload?.action === 'moderated' && payload?.messageId) {
+    const mine = myQuestions.value.find((q) => q.id === payload.messageId)
+    if (mine && payload.status) {
+      mine.status = payload.status
+    }
+    if (payload.status === 'hidden') {
+      questions.value = questions.value.filter((q) => q.id !== payload.messageId)
+      return
+    }
+    if (payload.status === 'answered') {
+      const pub = questions.value.find((q) => q.id === payload.messageId)
+      if (pub) {
+        pub.status = 'answered'
+        return
+      }
+    }
+    load({ silent: true })
+    return
+  }
+
+  load({ silent: true })
+}
+
 function startSubscription() {
   if (unsubscribe) {
     unsubscribe()
     unsubscribe = null
   }
+  if (!session.isAttendeeVerified || !program.event?.id) return
+  unsubscribe = subscribeQuestions(program.event.id, handleRealtimeQaPing)
+}
+
+function handleVisibilityResume() {
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = Date.now()
+    return
+  }
   if (!session.isAttendeeVerified) return
-  unsubscribe = subscribeQuestions(program.event?.id, () => load({ silent: true }))
+  const now = Date.now()
+  if (hiddenAt && now - hiddenAt >= 1500 && now - lastResumeLoadAt >= 2000) {
+    lastResumeLoadAt = now
+    load({ silent: true })
+  }
+  hiddenAt = 0
 }
 
 watch(
-  () => session.isAttendeeVerified,
-  (verified) => {
-    if (verified) {
-      load()
-      startSubscription()
-    } else {
+  [() => session.isAttendeeVerified, () => program.event?.id],
+  ([verified, eventId], [prevVerified, prevEventId]) => {
+    if (verified && eventId) {
+      if (!prevVerified || eventId !== prevEventId) {
+        load({ silent: questions.value.length > 0 })
+        startSubscription()
+      }
+    } else if (!verified) {
       questions.value = []
       myQuestions.value = []
       if (unsubscribe) {
@@ -285,6 +346,12 @@ watch(currentToken, (nextToken, prevToken) => {
 })
 
 onMounted(async () => {
+  document.addEventListener('visibilitychange', handleVisibilityResume)
+  unsubReconnect = onBusReconnect(() => {
+    if (session.isAttendeeVerified) {
+      load({ silent: true })
+    }
+  })
   if (session.isAttendeeVerified) {
     await load()
     startSubscription()
@@ -292,7 +359,9 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityResume)
   if (unsubscribe) unsubscribe()
+  if (unsubReconnect) unsubReconnect()
 })
 </script>
 

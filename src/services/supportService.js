@@ -174,7 +174,11 @@ export async function createPulseQuestion(
     }
     state.pulseQuestions.push(created)
     writeDemoState(state, 'pulse')
-    await broadcastPing(targetEventId, 'pulse')
+    const pingData = { action: 'created', questionId: created.id }
+    await Promise.all([
+      broadcastPing(targetEventId, 'pulse', pingData),
+      broadcastPing(targetEventId, 'pulse_staff', pingData)
+    ])
     return created
   }
 
@@ -192,7 +196,11 @@ export async function createPulseQuestion(
     .single()
 
   if (error) throw error
-  await broadcastPing(targetEventId, 'pulse')
+  const pingData = { action: 'created', questionId: data.id }
+  await Promise.all([
+    broadcastPing(targetEventId, 'pulse', pingData),
+    broadcastPing(targetEventId, 'pulse_staff', pingData)
+  ])
   return data
 }
 
@@ -203,7 +211,11 @@ export async function updatePulseQuestion(questionId, patch) {
     if (!item) throw new Error('Soru bulunamadı.')
     Object.assign(item, patch)
     writeDemoState(state, 'pulse')
-    await broadcastPing(state.event.id, 'pulse')
+    const pingData = { action: 'updated', questionId: item.id, is_active: item.is_active }
+    await Promise.all([
+      broadcastPing(state.event.id, 'pulse', pingData),
+      broadcastPing(state.event.id, 'pulse_staff', pingData)
+    ])
     return item
   }
 
@@ -215,24 +227,37 @@ export async function updatePulseQuestion(questionId, patch) {
     .single()
 
   if (error) throw error
-  await broadcastPing(data?.event_id, 'pulse')
+  const targetEventId = data?.event_id || (await getActiveEventId())
+  const pingData = { action: 'updated', questionId: data.id, is_active: data.is_active }
+  await Promise.all([
+    broadcastPing(targetEventId, 'pulse', pingData),
+    broadcastPing(targetEventId, 'pulse_staff', pingData)
+  ])
   return data
 }
 
-export async function deletePulseQuestion(questionId) {
+export async function deletePulseQuestion(questionId, eventId = null) {
   if (!isSupabaseConfigured || !supabase) {
     const state = readDemoState()
     state.pulseQuestions = (state.pulseQuestions || []).filter((q) => q.id !== questionId)
     state.pulseAnswers = (state.pulseAnswers || []).filter((a) => a.question_id !== questionId)
     writeDemoState(state, 'pulse')
-    await broadcastPing(state.event.id, 'pulse')
+    const pingData = { action: 'deleted', questionId }
+    await Promise.all([
+      broadcastPing(state.event.id, 'pulse', pingData),
+      broadcastPing(state.event.id, 'pulse_staff', pingData)
+    ])
     return true
   }
 
   const { error } = await supabase.from('pulse_questions').delete().eq('id', questionId)
   if (error) throw error
-  const eventId = await getActiveEventId()
-  await broadcastPing(eventId, 'pulse')
+  const targetEventId = eventId || (await getActiveEventId())
+  const pingData = { action: 'deleted', questionId }
+  await Promise.all([
+    broadcastPing(targetEventId, 'pulse', pingData),
+    broadcastPing(targetEventId, 'pulse_staff', pingData)
+  ])
   return true
 }
 
@@ -376,12 +401,25 @@ export async function deleteEventFeedback(feedbackId) {
 }
 
 export function subscribePulseQuestions(eventId, onUpdate, { forStaff = false } = {}) {
-  const unsubPublic = onRealtimeTopic(eventId, 'pulse', () => {
-    withJitter(onUpdate, 350, 1100, `pulse:${eventId || 'default'}`)
-  })
+  const keyBase = eventId || 'default'
+
+  const handlePublicPing = (payload = {}) => {
+    if (payload?.action === 'deleted') {
+      onUpdate(payload)
+      return
+    }
+    if (payload?.action === 'created' || payload?.action === 'updated') {
+      withJitter(() => onUpdate(payload), 80, 340, `pulse-state:${keyBase}`)
+      return
+    }
+    withJitter(() => onUpdate(payload), 350, 1000, `pulse:${keyBase}`)
+  }
+
+  const unsubPublic = onRealtimeTopic(eventId, 'pulse', handlePublicPing)
   if (!forStaff) return unsubPublic
-  const unsubStaff = onRealtimeTopic(eventId, 'pulse_staff', () => {
-    withJitter(onUpdate, 250, 600, `pulse_staff:${eventId || 'default'}`)
+
+  const unsubStaff = onRealtimeTopic(eventId, 'pulse_staff', (payload = {}) => {
+    withJitter(() => onUpdate(payload), 200, 520, `pulse_staff:${keyBase}`)
   })
   return () => {
     unsubPublic()

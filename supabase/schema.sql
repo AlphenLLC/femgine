@@ -1981,3 +1981,162 @@ $$;
 
 revoke all on function public.upvote_qa_message(uuid, text) from public;
 grant execute on function public.upvote_qa_message(uuid, text) to anon, authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 16. DİNAMİK KATILIMCI EKLEME & GİZLİ SONUÇLU ANKETLER
+-- ----------------------------------------------------------------------------
+alter table public.polls
+  add column if not exists hide_results_until_closed boolean not null default false;
+
+drop policy if exists "poll_options_read" on public.poll_options;
+create policy "poll_options_read"
+  on public.poll_options
+  for select
+  using (
+    exists (
+      select 1
+      from public.polls p
+      where p.id = poll_options.poll_id
+        and (p.is_active = true or p.is_closed = true)
+        and p.hide_results_until_closed = false
+    )
+    or (select private.is_staff())
+  );
+
+create or replace function public.get_public_polls(p_event_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', p.id,
+        'event_id', p.event_id,
+        'question', p.question,
+        'is_active', p.is_active,
+        'is_closed', p.is_closed,
+        'hide_results_until_closed', p.hide_results_until_closed,
+        'created_at', p.created_at,
+        'options', coalesce(
+          (
+            select jsonb_agg(
+              jsonb_build_object(
+                'id', po.id,
+                'poll_id', po.poll_id,
+                'label', po.label,
+                'sort_order', po.sort_order,
+                'vote_count', case
+                  when p.hide_results_until_closed then null
+                  else po.vote_count
+                end
+              )
+              order by po.sort_order asc, po.id asc
+            )
+            from public.poll_options po
+            where po.poll_id = p.id
+          ),
+          '[]'::jsonb
+        )
+      )
+      order by p.created_at desc
+    ),
+    '[]'::jsonb
+  )
+  from public.polls p
+  where p.event_id = p_event_id
+    and (p.is_active = true or p.is_closed = true);
+$$;
+
+revoke all on function public.get_public_polls(uuid) from public;
+grant execute on function public.get_public_polls(uuid) to anon, authenticated;
+
+create or replace function public.create_registration_staff(
+  p_event_id uuid,
+  p_full_name text,
+  p_checkin_token text,
+  p_group_label text default 'MedAB Katılımcısı',
+  p_seat_label text default 'Serbest Oturma',
+  p_mark_checked_in boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name text := left(trim(coalesce(p_full_name, '')), 120);
+  v_norm_token text := private.normalize_checkin_identifier(p_checkin_token);
+  v_group text := left(trim(coalesce(nullif(p_group_label, ''), 'MedAB Katılımcısı')), 80);
+  v_seat text := left(trim(coalesce(nullif(p_seat_label, ''), 'Serbest Oturma')), 80);
+  v_meal_token text;
+  v_reg public.registrations%rowtype;
+begin
+  if not private.is_staff() then
+    raise exception 'Bu işlem yalnızca görevli yetkisi gerektirir.';
+  end if;
+
+  if v_name = '' or char_length(v_name) < 2 then
+    return jsonb_build_object(
+      'ok', false,
+      'status', 'invalid_name',
+      'message', 'Lütfen katılımcı adını ve soyadını girin.'
+    );
+  end if;
+
+  if v_norm_token = '' or char_length(v_norm_token) < 4 then
+    return jsonb_build_object(
+      'ok', false,
+      'status', 'invalid_token',
+      'message', 'Geçerli bir telefon numarası veya katılımcı kodu girin.'
+    );
+  end if;
+
+  v_meal_token := 'MEDAB-MEAL-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+
+  begin
+    insert into public.registrations (
+      event_id,
+      full_name,
+      group_label,
+      seat_label,
+      checkin_token,
+      meal_token,
+      checked_in_at
+    )
+    values (
+      p_event_id,
+      v_name,
+      v_group,
+      v_seat,
+      v_norm_token,
+      v_meal_token,
+      case when coalesce(p_mark_checked_in, false) then now() else null end
+    )
+    returning * into v_reg;
+  exception
+    when unique_violation then
+      return jsonb_build_object(
+        'ok', false,
+        'status', 'duplicate',
+        'message', 'Bu telefon numarası veya kod ile kayıtlı bir katılımcı zaten var.'
+      );
+  end;
+
+  insert into public.audit_logs (event_id, actor_id, action, target_token, result)
+  values (v_reg.event_id, (select auth.uid()), 'create_registration', v_reg.checkin_token, 'created');
+
+  return jsonb_build_object(
+    'ok', true,
+    'status', 'created',
+    'message', 'Katılımcı eklendi.',
+    'registration', to_jsonb(v_reg)
+  );
+end;
+$$;
+
+revoke all on function public.create_registration_staff(uuid, text, text, text, text, boolean) from public;
+grant execute on function public.create_registration_staff(uuid, text, text, text, text, boolean) to authenticated;

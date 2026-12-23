@@ -2,6 +2,8 @@ import { supabase, isSupabaseConfigured, getActiveEventId } from './supabaseClie
 import { readDemoState, writeDemoState } from './demoData'
 import { broadcastPing, onRealtimeTopic, withJitter } from './realtimeBus'
 
+let lastQaVotePingAt = 0
+
 export async function fetchQuestions(eventId, { includeAll = false } = {}) {
   const targetEventId = eventId || (await getActiveEventId())
 
@@ -76,7 +78,11 @@ export async function deleteMyQuestion(messageId, senderToken) {
     }
     state.qaMessages = state.qaMessages.filter((q) => q.id !== messageId)
     writeDemoState(state, 'qa')
-    await broadcastPing(state.event.id, 'qa')
+    const pingData = { action: 'deleted', messageId }
+    await Promise.all([
+      broadcastPing(state.event.id, 'qa', pingData),
+      broadcastPing(state.event.id, 'qa_staff', pingData)
+    ])
     return { ok: true, message: 'Sorunuz silindi.' }
   }
 
@@ -88,9 +94,10 @@ export async function deleteMyQuestion(messageId, senderToken) {
   if (error) throw error
   if (data?.ok) {
     const evId = data.event_id || (await getActiveEventId())
+    const pingData = { action: 'deleted', messageId }
     await Promise.all([
-      broadcastPing(evId, 'qa'),
-      broadcastPing(evId, 'qa_staff')
+      broadcastPing(evId, 'qa', pingData),
+      broadcastPing(evId, 'qa_staff', pingData)
     ])
   }
   return data
@@ -165,13 +172,21 @@ export async function upvoteQuestion(messageId, voterToken) {
       delete state.qaVotes[key]
       msg.vote_count = Math.max(0, (Number(msg.vote_count) || 0) - 1)
       writeDemoState(state, 'qa')
-      await broadcastPing(state.event.id, 'qa')
+      await broadcastPing(state.event.id, 'qa', {
+        action: 'vote',
+        messageId,
+        vote_count: msg.vote_count
+      })
       return { ok: true, status: 'removed', message: 'Oyunuz geri alındı.', message_row: msg }
     }
     msg.vote_count = (Number(msg.vote_count) || 0) + 1
     state.qaVotes[key] = true
     writeDemoState(state, 'qa')
-    await broadcastPing(state.event.id, 'qa')
+    await broadcastPing(state.event.id, 'qa', {
+      action: 'vote',
+      messageId,
+      vote_count: msg.vote_count
+    })
     return { ok: true, status: 'upvoted', message: 'Oy eklendi.', message_row: msg }
   }
 
@@ -182,8 +197,16 @@ export async function upvoteQuestion(messageId, voterToken) {
 
   if (error) throw error
   if (data?.ok) {
-    const eventId = data?.message_row?.event_id || (await getActiveEventId())
-    await broadcastPing(eventId, 'qa')
+    const now = Date.now()
+    if (now - lastQaVotePingAt > 800) {
+      lastQaVotePingAt = now
+      const eventId = data?.message_row?.event_id || (await getActiveEventId())
+      await broadcastPing(eventId, 'qa', {
+        action: 'vote',
+        messageId,
+        vote_count: data?.message_row?.vote_count
+      })
+    }
   }
   return data
 }
@@ -195,7 +218,11 @@ export async function moderateQuestion(messageId, status) {
     if (!msg) throw new Error('Soru bulunamadı.')
     msg.status = status
     writeDemoState(state, 'qa')
-    await broadcastPing(state.event.id, 'qa')
+    const pingData = { action: 'moderated', messageId, status }
+    await Promise.all([
+      broadcastPing(state.event.id, 'qa', pingData),
+      broadcastPing(state.event.id, 'qa_staff', pingData)
+    ])
     return msg
   }
 
@@ -207,17 +234,36 @@ export async function moderateQuestion(messageId, status) {
     .single()
 
   if (error) throw error
-  await broadcastPing(data?.event_id, 'qa')
+  const targetEventId = data?.event_id || (await getActiveEventId())
+  const pingData = { action: 'moderated', messageId: data.id, status: data.status }
+  await Promise.all([
+    broadcastPing(targetEventId, 'qa', pingData),
+    broadcastPing(targetEventId, 'qa_staff', pingData)
+  ])
   return data
 }
 
 export function subscribeQuestions(eventId, onUpdate, { forStaff = false } = {}) {
-  const unsubPublic = onRealtimeTopic(eventId, 'qa', () => {
-    withJitter(onUpdate, 350, 1100, `qa:${eventId || 'default'}`)
-  })
+  const keyBase = eventId || 'default'
+
+  const handlePublicPing = (payload = {}) => {
+    // Silme ve oy güncellemesi istemcide 0 DB sorgusuyla anında uygulanır
+    if (payload?.action === 'deleted' || (payload?.action === 'vote' && typeof payload?.vote_count === 'number')) {
+      onUpdate(payload)
+      return
+    }
+    if (payload?.action === 'moderated') {
+      withJitter(() => onUpdate(payload), 80, 340, `qa-mod:${keyBase}`)
+      return
+    }
+    withJitter(() => onUpdate(payload), 350, 1000, `qa:${keyBase}`)
+  }
+
+  const unsubPublic = onRealtimeTopic(eventId, 'qa', handlePublicPing)
   if (!forStaff) return unsubPublic
-  const unsubStaff = onRealtimeTopic(eventId, 'qa_staff', () => {
-    withJitter(onUpdate, 200, 500, `qa_staff:${eventId || 'default'}`)
+
+  const unsubStaff = onRealtimeTopic(eventId, 'qa_staff', (payload = {}) => {
+    withJitter(() => onUpdate(payload), 180, 480, `qa_staff:${keyBase}`)
   })
   return () => {
     unsubPublic()

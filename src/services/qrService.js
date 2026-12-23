@@ -206,6 +206,80 @@ export async function fetchRegistrations(eventId) {
   return data || []
 }
 
+export async function createRegistrationStaff(
+  eventId,
+  {
+    fullName,
+    checkinToken,
+    groupLabel = 'MedAB Katılımcısı',
+    seatLabel = 'Serbest Oturma',
+    markCheckedIn = false
+  }
+) {
+  const targetEventId = eventId || (await getActiveEventId())
+  const cleanName = String(fullName || '').trim()
+  const cleanToken = normalizeAttendeeIdentifier(checkinToken)
+  const cleanGroup = String(groupLabel || '').trim() || 'MedAB Katılımcısı'
+  const cleanSeat = String(seatLabel || '').trim() || 'Serbest Oturma'
+
+  if (cleanName.length < 2) {
+    return { ok: false, status: 'invalid_name', message: 'Lütfen katılımcı adını ve soyadını girin.' }
+  }
+  if (cleanToken.length < 4) {
+    return {
+      ok: false,
+      status: 'invalid_token',
+      message: 'Geçerli bir telefon numarası veya katılımcı kodu girin.'
+    }
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    const state = readDemoState()
+    const duplicate = state.registrations.some(
+      (r) => normalizeAttendeeIdentifier(r.checkin_token) === cleanToken
+    )
+    if (duplicate) {
+      return {
+        ok: false,
+        status: 'duplicate',
+        message: 'Bu telefon numarası veya kod ile kayıtlı bir katılımcı zaten var.'
+      }
+    }
+    const nowIso = new Date().toISOString()
+    const created = {
+      id: `reg-${Date.now()}`,
+      event_id: targetEventId,
+      full_name: cleanName,
+      group_label: cleanGroup,
+      seat_label: cleanSeat,
+      checkin_token: cleanToken,
+      meal_token: `MEDAB-MEAL-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+      checked_in_at: markCheckedIn ? nowIso : null,
+      meal_claimed_at: null
+    }
+    state.registrations.push(created)
+    writeDemoState(state, 'qr')
+    if (markCheckedIn) {
+      await broadcastPing(targetEventId, 'telemetry')
+    }
+    return { ok: true, status: 'created', message: 'Katılımcı eklendi.', registration: created }
+  }
+
+  const { data, error } = await supabase.rpc('create_registration_staff', {
+    p_event_id: targetEventId,
+    p_full_name: cleanName,
+    p_checkin_token: cleanToken,
+    p_group_label: cleanGroup,
+    p_seat_label: cleanSeat,
+    p_mark_checked_in: Boolean(markCheckedIn)
+  })
+  if (error) throw error
+  if (data?.ok && markCheckedIn) {
+    await broadcastPing(targetEventId, 'telemetry')
+  }
+  return data
+}
+
 export async function fetchAuditLogs(eventId, limit = 40) {
   const targetEventId = eventId || (await getActiveEventId())
 

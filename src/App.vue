@@ -34,8 +34,8 @@ function handleVisibilityResume() {
     resyncProgramThrottled(false)
     session.refreshStaffSession().catch(() => {})
   } else {
-    // Arka planda kalan katılımcı sekmeleri 25 sn sonra boşta soket tutmayı bırakır (200 eşzamanlı limit koruması)
-    scheduleIdleRealtimeDisconnect(25000)
+    // Arka planda kalan katılımcı sekmeleri 60 sn sonra boşta soket tutmayı bırakır (200 eşzamanlı limit koruması)
+    scheduleIdleRealtimeDisconnect(60000)
   }
 }
 

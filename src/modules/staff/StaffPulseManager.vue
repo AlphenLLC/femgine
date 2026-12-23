@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import {
   fetchPulseQuestions,
   createPulseQuestion,
@@ -10,6 +10,7 @@ import {
   deleteEventFeedback,
   subscribePulseQuestions
 } from '@/services/supportService'
+import { onBusReconnect } from '@/services/realtimeBus'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
@@ -37,6 +38,7 @@ const confirmDeleteId = ref(null)
 const confirmDeleteFeedbackId = ref(null)
 
 let unsub = null
+let unsubReconnect = null
 
 const answersByQuestion = computed(() => {
   const map = {}
@@ -116,7 +118,7 @@ async function handleDeleteQuestion(q) {
     return
   }
   try {
-    await deletePulseQuestion(q.id)
+    await deletePulseQuestion(q.id, q.event_id || program.event?.id)
     confirmDeleteId.value = null
     await loadAll()
     ui.showToast('geri bildirim sorusu silindi', 'info')
@@ -170,13 +172,35 @@ async function loadAll() {
   }
 }
 
+function startSub() {
+  if (unsub) {
+    unsub()
+    unsub = null
+  }
+  const eventId = program.event?.id
+  if (!eventId) return
+  unsub = subscribePulseQuestions(eventId, loadAll, { forStaff: true })
+}
+
+watch(
+  () => program.event?.id,
+  (eventId, prevId) => {
+    if (eventId && eventId !== prevId) {
+      loadAll()
+      startSub()
+    }
+  }
+)
+
 onMounted(async () => {
+  unsubReconnect = onBusReconnect(() => loadAll())
   await loadAll()
-  unsub = subscribePulseQuestions(program.event?.id, loadAll, { forStaff: true })
+  startSub()
 })
 
 onUnmounted(() => {
   if (unsub) unsub()
+  if (unsubReconnect) unsubReconnect()
 })
 </script>
 

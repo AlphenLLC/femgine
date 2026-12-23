@@ -1,6 +1,11 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { fetchRegistrations, verifyQrCheckin, claimMealCoupon } from '@/services/qrService'
+import {
+  fetchRegistrations,
+  createRegistrationStaff,
+  verifyQrCheckin,
+  claimMealCoupon
+} from '@/services/qrService'
 import { useProgramStore } from '@/stores/programStore'
 import { useUiStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
@@ -14,6 +19,46 @@ const loading = ref(false)
 const busyId = ref(null)
 const query = ref('')
 const filter = ref('all')
+
+const addFormOpen = ref(false)
+const creating = ref(false)
+const newForm = ref({
+  fullName: '',
+  checkinToken: '',
+  groupLabel: 'MedAB Katılımcısı',
+  seatLabel: 'Serbest Oturma',
+  markCheckedIn: false
+})
+
+function resetNewForm() {
+  newForm.value = {
+    fullName: '',
+    checkinToken: '',
+    groupLabel: 'MedAB Katılımcısı',
+    seatLabel: 'Serbest Oturma',
+    markCheckedIn: false
+  }
+}
+
+async function handleCreateRegistration() {
+  if (creating.value) return
+  creating.value = true
+  try {
+    const res = await createRegistrationStaff(program.event?.id, newForm.value)
+    if (res?.ok) {
+      ui.showToast(res.message || t('staff.attCreatedToast'), 'success')
+      resetNewForm()
+      addFormOpen.value = false
+      await load()
+    } else {
+      ui.showToast(res?.message || t('staff.attCreateErr'), 'warn')
+    }
+  } catch (err) {
+    ui.showToast(err?.message || t('staff.attCreateErr'), 'error')
+  } finally {
+    creating.value = false
+  }
+}
 
 const filteredList = computed(() => {
   const q = query.value.trim().toLocaleLowerCase('tr')
@@ -105,11 +150,86 @@ onMounted(load)
           </button>
         </div>
 
+        <button
+          type="button"
+          class="zune-action"
+          @click="addFormOpen = !addFormOpen"
+        >
+          {{ addFormOpen ? t('common.close') : `+ ${t('staff.attAddBtn')}` }}
+        </button>
+
         <button type="button" class="zune-action zune-action--muted" @click="load">
           {{ t('common.refresh') }}
         </button>
       </div>
     </div>
+
+    <!-- Dinamik Katılımcı Oluşturma Formu -->
+    <form v-if="addFormOpen" class="att-create" @submit.prevent="handleCreateRegistration">
+      <div class="att-create__head">
+        <span class="zune-label">{{ t('staff.attAddTitle') }}</span>
+        <button
+          type="button"
+          class="zune-action zune-action--muted"
+          @click="addFormOpen = false"
+        >
+          {{ t('common.cancel') }}
+        </button>
+      </div>
+
+      <div class="att-create__grid">
+        <input
+          v-model="newForm.fullName"
+          class="zune-input"
+          type="text"
+          :placeholder="t('staff.attNamePlaceholder')"
+          required
+        />
+        <input
+          v-model="newForm.checkinToken"
+          class="zune-input zune-num"
+          type="text"
+          :placeholder="t('staff.attTokenPlaceholder')"
+          required
+        />
+        <input
+          v-model="newForm.groupLabel"
+          class="zune-input"
+          type="text"
+          :placeholder="t('staff.attGroupPlaceholder')"
+        />
+        <input
+          v-model="newForm.seatLabel"
+          class="zune-input"
+          type="text"
+          :placeholder="t('staff.attSeatPlaceholder')"
+        />
+      </div>
+
+      <button
+        type="button"
+        class="att-toggle-row"
+        @click="newForm.markCheckedIn = !newForm.markCheckedIn"
+      >
+        <span>
+          <strong>{{ t('staff.attMarkCheckinLabel') }}</strong>
+          <small>{{ t('staff.attMarkCheckinDesc') }}</small>
+        </span>
+        <span class="zune-switch" :class="{ 'is-on': newForm.markCheckedIn }">
+          <span class="zune-switch__thumb" />
+        </span>
+      </button>
+
+      <div class="att-create__actions">
+        <button
+          type="submit"
+          class="zune-btn zune-btn--primary zune-btn--sm"
+          :disabled="creating"
+        >
+          {{ creating ? '...' : t('staff.attCreateSubmit') }}
+        </button>
+      </div>
+    </form>
 
     <div v-if="loading && registrations.length === 0" class="zune-empty">
       <strong>katılımcılar yükleniyor</strong>
@@ -190,6 +310,83 @@ onMounted(load)
   align-items: baseline;
   gap: 1.25rem;
   flex-wrap: wrap;
+}
+
+.att-create {
+  padding: 0.9rem 0 1.15rem;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.att-create__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.att-create__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.25rem;
+
+  @media (max-width: 640px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.att-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+  text-align: left;
+
+  strong {
+    display: block;
+    font-size: 0.96rem;
+    font-weight: 400;
+    color: var(--text-primary);
+  }
+
+  small {
+    display: block;
+    margin-top: 0.12rem;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+  }
+}
+
+.zune-switch {
+  flex-shrink: 0;
+  width: 44px;
+  height: 20px;
+  border: 1.5px solid var(--text-secondary);
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+
+  &.is-on {
+    border-color: var(--accent-bright);
+    background: var(--accent);
+    justify-content: flex-end;
+  }
+}
+
+.zune-switch__thumb {
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+}
+
+.att-create__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .att-list {

@@ -7,6 +7,7 @@ import {
   submitEventFeedback,
   subscribePulseQuestions
 } from '@/services/supportService'
+import { onBusReconnect } from '@/services/realtimeBus'
 import { useProgramStore } from '@/stores/programStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
@@ -44,6 +45,9 @@ const sendingFeedback = ref(false)
 const sentFeedbacks = ref(loadJson(SENT_FEEDBACK_KEY, []))
 
 let unsubscribe = null
+let unsubReconnect = null
+let hiddenAt = 0
+let lastResumeLoadAt = 0
 
 function loadJson(key, fallback) {
   try {
@@ -350,22 +354,51 @@ async function handleSavePulse(slot) {
   }
 }
 
+function handleRealtimePulsePing(payload = {}) {
+  // Silinen veya gizlenen geri bildirim sorusunu 0 DB sorgusuyla anında kaldır
+  if (payload?.action === 'deleted' && payload?.questionId) {
+    customQuestions.value = customQuestions.value.filter((q) => q.id !== payload.questionId)
+    return
+  }
+  if (payload?.action === 'updated' && payload?.questionId && payload.is_active === false) {
+    customQuestions.value = customQuestions.value.filter((q) => q.id !== payload.questionId)
+    return
+  }
+  loadQuestions()
+}
+
 function startSub() {
   if (unsubscribe) {
     unsubscribe()
     unsubscribe = null
   }
+  if (!session.isAttendeeVerified || !program.event?.id) return
+  unsubscribe = subscribePulseQuestions(program.event.id, handleRealtimePulsePing)
+}
+
+function handleVisibilityResume() {
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = Date.now()
+    return
+  }
   if (!session.isAttendeeVerified) return
-  unsubscribe = subscribePulseQuestions(program.event?.id, loadQuestions)
+  const now = Date.now()
+  if (hiddenAt && now - hiddenAt >= 1500 && now - lastResumeLoadAt >= 2000) {
+    lastResumeLoadAt = now
+    loadQuestions()
+  }
+  hiddenAt = 0
 }
 
 watch(
-  () => session.isAttendeeVerified,
-  (verified) => {
-    if (verified) {
-      loadQuestions()
-      startSub()
-    } else {
+  [() => session.isAttendeeVerified, () => program.event?.id],
+  ([verified, eventId], [prevVerified, prevEventId]) => {
+    if (verified && eventId) {
+      if (!prevVerified || eventId !== prevEventId) {
+        loadQuestions()
+        startSub()
+      }
+    } else if (!verified) {
       customQuestions.value = []
       if (unsubscribe) {
         unsubscribe()
@@ -376,6 +409,12 @@ watch(
 )
 
 onMounted(async () => {
+  document.addEventListener('visibilitychange', handleVisibilityResume)
+  unsubReconnect = onBusReconnect(() => {
+    if (session.isAttendeeVerified) {
+      loadQuestions()
+    }
+  })
   if (session.isAttendeeVerified) {
     await loadQuestions()
     startSub()
@@ -383,7 +422,9 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityResume)
   if (unsubscribe) unsubscribe()
+  if (unsubReconnect) unsubReconnect()
 })
 </script>
 

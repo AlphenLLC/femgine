@@ -128,6 +128,14 @@ export const MESSAGES = {
     "poll.closed": "sonuçlandı",
     "poll.live": "canlı anket",
     "poll.votes": "{n} oy",
+    "poll.blindBadge": "sonuçlar gizli",
+    "poll.selectedBadge": "seçiminiz",
+    "poll.blindFoot":
+      "Bu ankette sonuçlar gizlidir. Sonuçlar açıklandığında burada görünür.",
+    "poll.blindVotedFoot":
+      "Oyunuz kaydedildi. Sonuçlar açıklandığında burada görünür; anket açıkken seçiminizi değiştirebilirsiniz.",
+    "poll.blindClosedFoot":
+      "Oylama kapandı. Sonuçlar açıklandığında burada görünecektir.",
     "poll.votedFoot":
       "Oyunuz kaydedildi. Anket açık olduğu sürece başka bir seçeneğe dokunarak oyunuzu değiştirebilirsiniz.",
     "poll.votedFootClosed": "Oyunuz kaydedildi. Bu anket sonuçlandı.",
@@ -458,6 +466,25 @@ export const MESSAGES = {
     "staff.delayAppliedMinus": "program {n} dk öne alındı",
     "staff.programListTitle": "oturumlar ({n})",
     "staff.newPollBtn": "yeni anket",
+    "staff.pollHideResultsLabel": "sonuçları gizli tut",
+    "staff.pollHideResultsDesc": "sonuçları elle açıkla",
+    "staff.pollBlindTag": "sonuçlar gizli",
+    "staff.pollRevealedTag": "sonuçlar açık",
+    "staff.pollHideResultsBtn": "sonuçları gizle",
+    "staff.pollRevealBtn": "sonuçları açıkla",
+    "staff.attAddBtn": "katılımcı ekle",
+    "staff.attAddTitle": "yeni katılımcı oluştur",
+    "staff.attNamePlaceholder": "ad soyad",
+    "staff.attTokenPlaceholder":
+      "telefon numarası (başında 0 olmadan) veya kod",
+    "staff.attGroupPlaceholder": "grup / dönem (isteğe bağlı)",
+    "staff.attSeatPlaceholder": "oturma düzeni (varsayılan: Serbest Oturma)",
+    "staff.attMarkCheckinLabel": "kapı girişini hemen onayla",
+    "staff.attMarkCheckinDesc":
+      "Katılımcı oluşturulduğu anda giriş yoklaması onaylı kaydedilir.",
+    "staff.attCreateSubmit": "katılımcıyı ekle",
+    "staff.attCreatedToast": "katılımcı eklendi",
+    "staff.attCreateErr": "katılımcı eklenemedi",
     "staff.addSlot": "yeni oturum ekle",
     "staff.editSlot": "oturumu düzenle",
     "staff.saveSlot": "oturumu ekle",
@@ -564,8 +591,7 @@ export const MESSAGES = {
     "a2hs.manualBrowserHint":
       'Tarayıcı menüsünden (⋮ veya Paylaş) "Ana ekrana ekle" seçeneğini kullanın.',
     "a2hs.toastInstalled": "uygulama ana ekrana eklendi",
-    "a2hs.openInSafari":
-      "Ana ekrana eklemek için bu sayfayı Safari'de açın.",
+    "a2hs.openInSafari": "Ana ekrana eklemek için bu sayfayı Safari'de açın.",
     "a2hs.step1": "Safari araç çubuğundaki Paylaş simgesine dokunun.",
     "a2hs.step2": "Ana Ekrana Ekle'yi seçin ve Ekle'ye dokunun.",
 
@@ -705,6 +731,13 @@ export const MESSAGES = {
     "poll.closed": "closed",
     "poll.live": "live poll",
     "poll.votes": "{n} votes",
+    "poll.blindBadge": "results hidden",
+    "poll.selectedBadge": "selected",
+    "poll.blindFoot": "Results are hidden until announced by staff.",
+    "poll.blindVotedFoot":
+      "Vote recorded. Results appear once announced; you can change your choice while open.",
+    "poll.blindClosedFoot":
+      "Voting is closed. Results will appear here once announced.",
     "poll.votedFoot":
       "Vote recorded. Tap another option to change your vote while the poll is open.",
     "poll.votedFootClosed": "Vote recorded. This poll is now closed.",
@@ -1035,6 +1068,25 @@ export const MESSAGES = {
     "staff.delayAppliedMinus": "schedule moved {n} min earlier",
     "staff.programListTitle": "sessions ({n})",
     "staff.newPollBtn": "new poll",
+    "staff.pollHideResultsLabel": "keep results hidden (reveal manually)",
+    "staff.pollHideResultsDesc":
+      "Results stay hidden even after closing until you press 'reveal results'.",
+    "staff.pollBlindTag": "results hidden",
+    "staff.pollRevealedTag": "results public",
+    "staff.pollHideResultsBtn": "hide results",
+    "staff.pollRevealBtn": "reveal results",
+    "staff.attAddBtn": "add attendee",
+    "staff.attAddTitle": "create attendee",
+    "staff.attNamePlaceholder": "full name",
+    "staff.attTokenPlaceholder": "phone number (without leading 0) or code",
+    "staff.attGroupPlaceholder": "group / class (optional)",
+    "staff.attSeatPlaceholder": "seating (default: Open Seating)",
+    "staff.attMarkCheckinLabel": "approve check-in immediately",
+    "staff.attMarkCheckinDesc":
+      "Marks entrance check-in as approved when the attendee is created.",
+    "staff.attCreateSubmit": "add attendee",
+    "staff.attCreatedToast": "attendee added",
+    "staff.attCreateErr": "could not add attendee",
     "staff.addSlot": "add session",
     "staff.editSlot": "edit session",
     "staff.saveSlot": "add session",

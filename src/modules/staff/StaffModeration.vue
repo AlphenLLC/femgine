@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { fetchPolls, createPoll, updatePollState, deletePoll, subscribePolls } from '@/services/pollService'
 import { fetchQuestions, moderateQuestion, subscribeQuestions } from '@/services/qaService'
 import { fetchSupportTickets, updateSupportTicketStatus, subscribeSupportTickets } from '@/services/supportService'
@@ -22,6 +22,7 @@ const busy = ref(false)
 
 const newPollQuestion = ref('')
 const newPollOptions = ref(['', '', ''])
+const newPollHideResults = ref(false)
 const confirmDeletePollId = ref(null)
 
 let unsubPolls = null
@@ -69,9 +70,12 @@ async function handleModerateQa(msg, status) {
 async function handleCreatePoll() {
   busy.value = true
   try {
-    await createPoll(program.event?.id, newPollQuestion.value, newPollOptions.value)
+    await createPoll(program.event?.id, newPollQuestion.value, newPollOptions.value, {
+      hideResultsUntilClosed: newPollHideResults.value
+    })
     newPollQuestion.value = ''
     newPollOptions.value = ['', '', '']
+    newPollHideResults.value = false
     pollFormOpen.value = false
     await loadAll()
     ui.showToast('yeni anket taslak olarak oluşturuldu', 'success')
@@ -98,7 +102,7 @@ async function handleDeletePoll(poll) {
     return
   }
   try {
-    await deletePoll(poll.id)
+    await deletePoll(poll.id, poll.event_id || program.event?.id)
     confirmDeletePollId.value = null
     await loadAll()
     ui.showToast('anket silindi', 'info')
@@ -123,11 +127,39 @@ function addOptionField() {
   }
 }
 
+function startSubscriptions() {
+  if (unsubPolls) {
+    unsubPolls()
+    unsubPolls = null
+  }
+  if (unsubQa) {
+    unsubQa()
+    unsubQa = null
+  }
+  if (unsubSupport) {
+    unsubSupport()
+    unsubSupport = null
+  }
+  const eventId = program.event?.id
+  if (!eventId) return
+  unsubPolls = subscribePolls(eventId, loadAll, { forStaff: true })
+  unsubQa = subscribeQuestions(eventId, loadAll, { forStaff: true })
+  unsubSupport = subscribeSupportTickets(eventId, loadAll)
+}
+
+watch(
+  () => program.event?.id,
+  (eventId, prevId) => {
+    if (eventId && eventId !== prevId) {
+      loadAll()
+      startSubscriptions()
+    }
+  }
+)
+
 onMounted(async () => {
   await loadAll()
-  unsubPolls = subscribePolls(program.event?.id, loadAll)
-  unsubQa = subscribeQuestions(program.event?.id, loadAll, { forStaff: true })
-  unsubSupport = subscribeSupportTickets(program.event?.id, loadAll)
+  startSubscriptions()
 })
 
 onUnmounted(() => {
@@ -262,6 +294,21 @@ onUnmounted(() => {
             :placeholder="`seçenek ${idx + 1}`"
           />
         </div>
+
+        <button
+          type="button"
+          class="poll-toggle-row"
+          @click="newPollHideResults = !newPollHideResults"
+        >
+          <span>
+            <strong>{{ t('staff.pollHideResultsLabel') }}</strong>
+            <small>{{ t('staff.pollHideResultsDesc') }}</small>
+          </span>
+          <span class="zune-switch" :class="{ 'is-on': newPollHideResults }">
+            <span class="zune-switch__thumb" />
+          </span>
+        </button>
+
         <div class="poll-create__actions">
           <button type="button" class="zune-action zune-action--muted" @click="addOptionField">
             + seçenek ekle
@@ -285,15 +332,37 @@ onUnmounted(() => {
           :class="{ 'poll-admin--live': poll.is_active && !poll.is_closed }"
         >
           <div class="poll-admin__top">
-            <span
-              class="zune-tag"
-              :class="poll.is_active && !poll.is_closed ? 'zune-tag--live' : poll.is_closed ? 'zune-tag--warn' : ''"
-            >
-              <span v-if="poll.is_active && !poll.is_closed" class="zune-live-sq" />
-              {{ poll.is_closed ? 'kapalı' : poll.is_active ? 'canlı' : 'taslak' }}
-            </span>
+            <div class="poll-admin__tags">
+              <span
+                class="zune-tag"
+                :class="poll.is_active && !poll.is_closed ? 'zune-tag--live' : poll.is_closed ? 'zune-tag--warn' : ''"
+              >
+                <span v-if="poll.is_active && !poll.is_closed" class="zune-live-sq" />
+                {{ poll.is_closed ? 'kapalı' : poll.is_active ? 'canlı' : 'taslak' }}
+              </span>
+              <span
+                v-if="poll.hide_results_until_closed"
+                class="zune-tag zune-tag--warn"
+              >
+                {{ t('staff.pollBlindTag') }}
+              </span>
+              <span
+                v-else-if="poll.is_closed"
+                class="zune-tag zune-tag--ok"
+              >
+                {{ t('staff.pollRevealedTag') }}
+              </span>
+            </div>
 
             <div class="poll-admin__btns">
+              <button
+                v-if="poll.is_closed && poll.hide_results_until_closed"
+                type="button"
+                class="zune-btn zune-btn--primary zune-btn--sm"
+                @click="handlePollToggle(poll, { hide_results_until_closed: false })"
+              >
+                {{ t('staff.pollRevealBtn') }}
+              </button>
               <button
                 type="button"
                 class="zune-action"
@@ -309,6 +378,14 @@ onUnmounted(() => {
                 @click="handlePollToggle(poll, { is_active: false, is_closed: true })"
               >
                 kapat
+              </button>
+              <button
+                v-if="!(poll.is_closed && poll.hide_results_until_closed)"
+                type="button"
+                class="zune-action zune-action--muted"
+                @click="handlePollToggle(poll, { hide_results_until_closed: !poll.hide_results_until_closed })"
+              >
+                {{ poll.hide_results_until_closed ? t('staff.pollRevealBtn') : t('staff.pollHideResultsBtn') }}
               </button>
               <button
                 type="button"
@@ -465,6 +542,52 @@ onUnmounted(() => {
   gap: 0.75rem;
 }
 
+.poll-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0;
+  text-align: left;
+
+  strong {
+    display: block;
+    font-size: 0.96rem;
+    font-weight: 400;
+    color: var(--text-primary);
+  }
+
+  small {
+    display: block;
+    margin-top: 0.12rem;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+  }
+}
+
+.zune-switch {
+  flex-shrink: 0;
+  width: 44px;
+  height: 20px;
+  border: 1.5px solid var(--text-secondary);
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+
+  &.is-on {
+    border-color: var(--accent-bright);
+    background: var(--accent);
+    justify-content: flex-end;
+  }
+}
+
+.zune-switch__thumb {
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+}
+
 .poll-admin {
   padding: 1rem 0;
   border-bottom: 1px solid var(--hairline-soft);
@@ -483,12 +606,21 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  flex-wrap: wrap;
   margin-bottom: 0.5rem;
+}
+
+.poll-admin__tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
 .poll-admin__btns {
   display: flex;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .poll-admin__q {

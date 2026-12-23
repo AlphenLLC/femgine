@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { fetchPolls, castPollVote, subscribePolls } from '@/services/pollService'
+import { onBusReconnect } from '@/services/realtimeBus'
 import { useProgramStore } from '@/stores/programStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useOfflineQueueStore } from '@/stores/offlineQueueStore'
@@ -21,6 +22,9 @@ const votingId = ref(null)
 const votedMap = ref(loadVotedMap())
 
 let unsubscribe = null
+let unsubReconnect = null
+let hiddenAt = 0
+let lastResumeLoadAt = 0
 
 function loadVotedMap() {
   try {
@@ -39,14 +43,27 @@ function saveVoted(pollId, optionId) {
   }
 }
 
+function isResultsHidden(poll) {
+  return Boolean(poll?.hide_results_until_closed)
+}
+
 function totalVotes(poll) {
+  if (isResultsHidden(poll)) return 0
   return (poll.options || []).reduce((sum, o) => sum + (Number(o.vote_count) || 0), 0)
 }
 
 function optionPercent(poll, option) {
+  if (isResultsHidden(poll)) return 0
   const total = totalVotes(poll)
   if (!total) return 0
   return Math.round(((Number(option.vote_count) || 0) / total) * 100)
+}
+
+function optionBarWidth(poll, option) {
+  if (isResultsHidden(poll)) {
+    return votedMap.value[poll.id] === option.id ? 100 : 0
+  }
+  return optionPercent(poll, option)
 }
 
 async function load({ silent = false } = {}) {
@@ -78,6 +95,7 @@ async function handleVote(poll, option) {
   }
 
   const voterToken = session.effectiveVoterToken
+  const blindPoll = isResultsHidden(poll)
   votingId.value = option.id
 
   if (!queue.isOnline) {
@@ -86,13 +104,15 @@ async function handleVote(poll, option) {
       optionId: option.id,
       voterToken
     })
-    if (prevOptionId) {
-      const prevOpt = (poll.options || []).find((o) => o.id === prevOptionId)
-      if (prevOpt) {
-        prevOpt.vote_count = Math.max(0, (Number(prevOpt.vote_count) || 0) - 1)
+    if (!blindPoll) {
+      if (prevOptionId) {
+        const prevOpt = (poll.options || []).find((o) => o.id === prevOptionId)
+        if (prevOpt) {
+          prevOpt.vote_count = Math.max(0, (Number(prevOpt.vote_count) || 0) - 1)
+        }
       }
+      option.vote_count = (Number(option.vote_count) || 0) + 1
     }
-    option.vote_count = (Number(option.vote_count) || 0) + 1
     saveVoted(poll.id, option.id)
     votingId.value = null
     ui.showToast(t('poll.toastQueued'), 'warn')
@@ -100,7 +120,7 @@ async function handleVote(poll, option) {
   }
 
   try {
-    const res = await castPollVote(poll.id, option.id, voterToken)
+    const res = await castPollVote(poll.id, option.id, voterToken, { isBlind: blindPoll })
     if (res?.ok) {
       saveVoted(poll.id, option.id)
       if (res.status === 'changed') {
@@ -110,7 +130,10 @@ async function handleVote(poll, option) {
       } else {
         ui.showToast(t('poll.toastSaved'), 'success')
       }
-      await load({ silent: true })
+      // Sonuçlar gizliyse boşuna tam anket listesi çekme (sıfır ekstra sorgu)
+      if (!blindPoll) {
+        await load({ silent: true })
+      }
     } else {
       ui.showToast(res?.message || 'oy kaydedilemedi', 'warn')
     }
@@ -120,13 +143,15 @@ async function handleVote(poll, option) {
       optionId: option.id,
       voterToken
     })
-    if (prevOptionId) {
-      const prevOpt = (poll.options || []).find((o) => o.id === prevOptionId)
-      if (prevOpt) {
-        prevOpt.vote_count = Math.max(0, (Number(prevOpt.vote_count) || 0) - 1)
+    if (!blindPoll) {
+      if (prevOptionId) {
+        const prevOpt = (poll.options || []).find((o) => o.id === prevOptionId)
+        if (prevOpt) {
+          prevOpt.vote_count = Math.max(0, (Number(prevOpt.vote_count) || 0) - 1)
+        }
       }
+      option.vote_count = (Number(option.vote_count) || 0) + 1
     }
-    option.vote_count = (Number(option.vote_count) || 0) + 1
     saveVoted(poll.id, option.id)
     ui.showToast(t('poll.toastQueued'), 'warn')
   } finally {
@@ -134,22 +159,62 @@ async function handleVote(poll, option) {
   }
 }
 
+function handleRealtimePollPing(payload = {}) {
+  // Silinen anketi sıfır DB sorgusuyla anında ekrandan kaldır
+  if (payload?.action === 'deleted' && payload?.pollId) {
+    polls.value = polls.value.filter((p) => p.id !== payload.pollId)
+    return
+  }
+
+  if (payload?.action === 'state' && payload?.pollId) {
+    // Taslağa çekilen anketi sıfır DB sorgusuyla anında gizle
+    if (!payload.is_active && !payload.is_closed) {
+      polls.value = polls.value.filter((p) => p.id !== payload.pollId)
+      return
+    }
+    const existing = polls.value.find((p) => p.id === payload.pollId)
+    if (existing && payload.hide_results_until_closed) {
+      existing.is_active = Boolean(payload.is_active)
+      existing.is_closed = Boolean(payload.is_closed)
+      existing.hide_results_until_closed = true
+      for (const opt of existing.options || []) {
+        opt.vote_count = null
+      }
+      return
+    }
+    load({ silent: true })
+    return
+  }
+
+  // Oy ping'i geldiğinde ekranda yalnızca gizli sonuçlu anketler varsa gereksiz yenileme yapma
+  if (payload?.action === 'vote') {
+    const hasVisibleActive = polls.value.some(
+      (p) => p.is_active && !p.is_closed && !isResultsHidden(p)
+    )
+    if (!hasVisibleActive) return
+  }
+
+  load({ silent: true })
+}
+
 function startSubscription() {
   if (unsubscribe) {
     unsubscribe()
     unsubscribe = null
   }
-  if (!session.isAttendeeVerified) return
-  unsubscribe = subscribePolls(program.event?.id, () => load({ silent: true }))
+  if (!session.isAttendeeVerified || !program.event?.id) return
+  unsubscribe = subscribePolls(program.event.id, handleRealtimePollPing)
 }
 
 watch(
-  () => session.isAttendeeVerified,
-  (verified) => {
-    if (verified) {
-      load()
-      startSubscription()
-    } else {
+  [() => session.isAttendeeVerified, () => program.event?.id],
+  ([verified, eventId], [prevVerified, prevEventId]) => {
+    if (verified && eventId) {
+      if (!prevVerified || eventId !== prevEventId) {
+        load({ silent: polls.value.length > 0 })
+        startSubscription()
+      }
+    } else if (!verified) {
       polls.value = []
       if (unsubscribe) {
         unsubscribe()
@@ -159,7 +224,28 @@ watch(
   }
 )
 
+function handleVisibilityResume() {
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = Date.now()
+    return
+  }
+  if (!session.isAttendeeVerified) return
+  const now = Date.now()
+  // Sekme arka planda kaldıysa (ör. başka uygulama/sekme) dönünce tek seferlik sessiz eşitleme yap
+  if (hiddenAt && now - hiddenAt >= 1500 && now - lastResumeLoadAt >= 2000) {
+    lastResumeLoadAt = now
+    load({ silent: true })
+  }
+  hiddenAt = 0
+}
+
 onMounted(async () => {
+  document.addEventListener('visibilitychange', handleVisibilityResume)
+  unsubReconnect = onBusReconnect(() => {
+    if (session.isAttendeeVerified) {
+      load({ silent: true })
+    }
+  })
   if (session.isAttendeeVerified) {
     await load()
     startSubscription()
@@ -167,7 +253,9 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityResume)
   if (unsubscribe) unsubscribe()
+  if (unsubReconnect) unsubReconnect()
 })
 </script>
 
@@ -211,7 +299,10 @@ onUnmounted(() => {
           <span v-if="poll.is_active && !poll.is_closed" class="zune-live-sq" />
           {{ poll.is_closed ? t('poll.closed') : t('poll.live') }}
         </span>
-        <span class="zune-label zune-num">{{ t('poll.votes', { n: totalVotes(poll) }) }}</span>
+        <span v-if="isResultsHidden(poll)" class="zune-tag zune-tag--warn">
+          {{ t('poll.blindBadge') }}
+        </span>
+        <span v-else class="zune-label zune-num">{{ t('poll.votes', { n: totalVotes(poll) }) }}</span>
       </div>
 
       <h2 class="poll-item__question">{{ poll.question }}</h2>
@@ -232,18 +323,30 @@ onUnmounted(() => {
         >
           <span class="poll-opt__row">
             <span class="poll-opt__label">{{ opt.label }}</span>
-            <span class="poll-opt__pct zune-num">{{ optionPercent(poll, opt) }}%</span>
+            <span v-if="isResultsHidden(poll)" class="poll-opt__pct">
+              {{ votedMap[poll.id] === opt.id ? t('poll.selectedBadge') : '' }}
+            </span>
+            <span v-else class="poll-opt__pct zune-num">{{ optionPercent(poll, opt) }}%</span>
           </span>
           <span class="poll-opt__track">
             <span
               class="poll-opt__bar"
-              :style="{ width: `${optionPercent(poll, opt)}%` }"
+              :style="{ width: `${optionBarWidth(poll, opt)}%` }"
             />
           </span>
         </button>
       </div>
 
-      <p v-if="votedMap[poll.id]" class="poll-item__foot">
+      <p v-if="isResultsHidden(poll)" class="poll-item__foot">
+        {{
+          poll.is_closed
+            ? t('poll.blindClosedFoot')
+            : votedMap[poll.id]
+              ? t('poll.blindVotedFoot')
+              : t('poll.blindFoot')
+        }}
+      </p>
+      <p v-else-if="votedMap[poll.id]" class="poll-item__foot">
         {{ poll.is_closed ? t('poll.votedFootClosed') : t('poll.votedFoot') }}
       </p>
     </article>
