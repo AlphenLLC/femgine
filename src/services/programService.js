@@ -252,6 +252,7 @@ export async function updateEventPulseConfig(eventId, pulseConfig) {
     certificate_enabled: Boolean(pulseConfig?.certificate_enabled ?? false),
     feedback_enabled: Boolean(pulseConfig?.feedback_enabled ?? true),
     profile_qr_enabled: Boolean(pulseConfig?.profile_qr_enabled ?? true),
+    allow_guest_interactions: Boolean(pulseConfig?.allow_guest_interactions ?? false),
     auto_schedule: Boolean(pulseConfig?.auto_schedule ?? true),
     schedule_offset_min: Math.max(-60, Math.min(180, Math.round(rawOffset))),
     require_checkin: Boolean(pulseConfig?.require_checkin ?? true),
