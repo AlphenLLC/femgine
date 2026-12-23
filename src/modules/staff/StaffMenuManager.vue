@@ -69,6 +69,11 @@ const FEATURE_TOGGLES = computed(() => [
     key: 'profile_qr_enabled',
     label: t('staff.featProfileQr'),
     desc: t('staff.featProfileQrDesc')
+  },
+  {
+    key: 'allow_guest_interactions',
+    label: t('staff.featGuestInteract'),
+    desc: t('staff.featGuestInteractDesc')
   }
 ])
 
@@ -90,7 +95,9 @@ watch(
 )
 
 function isFeatureEnabled(key) {
-  if (key === 'certificate_enabled') return Boolean(program.pulseConfig.certificate_enabled)
+  if (key === 'certificate_enabled' || key === 'allow_guest_interactions') {
+    return Boolean(program.pulseConfig[key])
+  }
   return program.pulseConfig[key] !== false
 }
 

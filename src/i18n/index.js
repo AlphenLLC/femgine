@@ -433,6 +433,9 @@ export const MESSAGES = {
     "staff.featProfileQr": "profilde qr kodu",
     "staff.featProfileQrDesc":
       "katılımcının Profilim ekranındaki giriş QR kodunu ve parlak QR düğmesini gösterir veya gizler",
+    "staff.featGuestInteract": "girişsiz anket ve soru-cevap",
+    "staff.featGuestInteractDesc":
+      "açıkken katılımcılar giriş yapmadan da anketlere oy verebilir ve soru sorabilir (varsayılan: kapalı)",
     "staff.menusTop": "üst sekmeler",
     "staff.menusSide": "ek araçlar",
     "staff.menusSettingsDesc": "lütfen insanların ayarları ile oynamayınız.",
@@ -1034,6 +1037,9 @@ export const MESSAGES = {
     "staff.featProfileQr": "profile QR code",
     "staff.featProfileQrDesc":
       "Shows or hides the entrance QR code and bright QR button on the attendee Profile screen.",
+    "staff.featGuestInteract": "guest polls & q&a",
+    "staff.featGuestInteractDesc":
+      "Allows visitors to view and participate in polls and Q&A without signing in (default: off).",
     "staff.menusTop": "top tabs",
     "staff.menusSide": "extra tools",
     "staff.menusSettingsDesc":

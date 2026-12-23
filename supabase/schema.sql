@@ -2140,3 +2140,11 @@ $$;
 
 revoke all on function public.create_registration_staff(uuid, text, text, text, text, boolean) from public;
 grant execute on function public.create_registration_staff(uuid, text, text, text, text, boolean) to authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 17. İSTEĞE BAĞLI MİSAFİR ANKET & SORU-CEVAP ERİŞİMİ (pulse_config.allow_guest_interactions)
+-- Varsayılan: false. Yalnızca Staff Ekran Yönetimi'nden açıldığında VOTER-* cihaz
+-- belirteciyle girişsiz anket oyu, soru sorma, oy verme ve kendi sorularını yönetmeye izin verir.
+-- ----------------------------------------------------------------------------
+-- Uygulanan migrasyon: add_guest_interaction_toggle_support

@@ -69,8 +69,15 @@ function unmarkUpvoted(id) {
   }
 }
 
+const canAccess = computed(
+  () => session.isAttendeeVerified || Boolean(program.pulseConfig?.allow_guest_interactions)
+)
+
 const currentToken = computed(
-  () => session.registration?.checkin_token || session.attendeeToken || ''
+  () =>
+    session.registration?.checkin_token ||
+    session.attendeeToken ||
+    (canAccess.value ? session.voterToken : '')
 )
 
 const sortedQuestions = computed(() => {
@@ -102,7 +109,7 @@ function myStatusClass(status) {
 }
 
 async function load({ silent = false } = {}) {
-  if (!session.isAttendeeVerified) return
+  if (!canAccess.value) return
   if (!silent) loading.value = true
   try {
     const [all, mine] = await Promise.all([
@@ -143,7 +150,7 @@ async function handleDeleteMine(msg) {
 }
 
 async function handleSubmit() {
-  if (!session.isAttendeeVerified) {
+  if (!canAccess.value) {
     ui.showToast('soru göndermek için önce yaka kartı kodunuzla giriş yapın', 'warn')
     return
   }
@@ -153,8 +160,8 @@ async function handleSubmit() {
     return
   }
 
-  const senderName = session.registration?.full_name || 'Katılımcı'
-  const senderToken = session.registration?.checkin_token || session.attendeeToken || ''
+  const senderName = session.registration?.full_name || 'Misafir'
+  const senderToken = session.effectiveVoterToken
   const authorLabel = isAnonymous.value ? 'Anonim' : senderName
   const payload = {
     eventId: program.event?.id,
@@ -195,7 +202,7 @@ async function handleSubmit() {
 }
 
 async function handleUpvote(msg) {
-  if (!session.isAttendeeVerified) {
+  if (!canAccess.value) {
     ui.showToast('oy vermek için önce yaka kartı kodunuzla giriş yapın', 'warn')
     return
   }
@@ -302,7 +309,7 @@ function startSubscription() {
     unsubscribe()
     unsubscribe = null
   }
-  if (!session.isAttendeeVerified || !program.event?.id) return
+  if (!canAccess.value || !program.event?.id) return
   unsubscribe = subscribeQuestions(program.event.id, handleRealtimeQaPing)
 }
 
@@ -311,7 +318,7 @@ function handleVisibilityResume() {
     hiddenAt = Date.now()
     return
   }
-  if (!session.isAttendeeVerified) return
+  if (!canAccess.value) return
   const now = Date.now()
   if (hiddenAt && now - hiddenAt >= 1500 && now - lastResumeLoadAt >= 2000) {
     lastResumeLoadAt = now
@@ -321,14 +328,14 @@ function handleVisibilityResume() {
 }
 
 watch(
-  [() => session.isAttendeeVerified, () => program.event?.id],
-  ([verified, eventId], [prevVerified, prevEventId]) => {
-    if (verified && eventId) {
-      if (!prevVerified || eventId !== prevEventId) {
+  [canAccess, () => program.event?.id],
+  ([allowed, eventId], [prevAllowed, prevEventId]) => {
+    if (allowed && eventId) {
+      if (!prevAllowed || eventId !== prevEventId) {
         load({ silent: questions.value.length > 0 })
         startSubscription()
       }
-    } else if (!verified) {
+    } else if (!allowed) {
       questions.value = []
       myQuestions.value = []
       if (unsubscribe) {
@@ -340,7 +347,7 @@ watch(
 )
 
 watch(currentToken, (nextToken, prevToken) => {
-  if (nextToken && nextToken !== prevToken && session.isAttendeeVerified) {
+  if (nextToken && nextToken !== prevToken && canAccess.value) {
     load({ silent: true })
   }
 })
@@ -348,11 +355,11 @@ watch(currentToken, (nextToken, prevToken) => {
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityResume)
   unsubReconnect = onBusReconnect(() => {
-    if (session.isAttendeeVerified) {
+    if (canAccess.value) {
       load({ silent: true })
     }
   })
-  if (session.isAttendeeVerified) {
+  if (canAccess.value) {
     await load()
     startSubscription()
   }
@@ -367,7 +374,7 @@ onUnmounted(() => {
 
 <template>
   <section class="qa-pivot">
-    <div v-if="!session.isAttendeeVerified" class="zune-gate">
+    <div v-if="!canAccess" class="zune-gate">
       <h2 class="zune-heading">{{ t('common.loginRequired') }}</h2>
       <p class="zune-gate__desc">
         {{ t('qa.gateDesc') }}

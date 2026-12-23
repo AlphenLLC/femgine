@@ -57,6 +57,7 @@ export const DEFAULT_PULSE_CONFIG = {
   certificate_enabled: false,
   feedback_enabled: true,
   profile_qr_enabled: true,
+  allow_guest_interactions: false,
   auto_schedule: true,
   schedule_offset_min: 0,
   require_checkin: true,

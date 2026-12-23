@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { fetchPolls, castPollVote, subscribePolls } from '@/services/pollService'
 import { onBusReconnect } from '@/services/realtimeBus'
 import { useProgramStore } from '@/stores/programStore'
@@ -20,6 +20,10 @@ const polls = ref([])
 const loading = ref(false)
 const votingId = ref(null)
 const votedMap = ref(loadVotedMap())
+
+const canAccess = computed(
+  () => session.isAttendeeVerified || Boolean(program.pulseConfig?.allow_guest_interactions)
+)
 
 let unsubscribe = null
 let unsubReconnect = null
@@ -67,7 +71,7 @@ function optionBarWidth(poll, option) {
 }
 
 async function load({ silent = false } = {}) {
-  if (!session.isAttendeeVerified) return
+  if (!canAccess.value) return
   if (!silent) loading.value = true
   try {
     polls.value = await fetchPolls(program.event?.id)
@@ -79,7 +83,7 @@ async function load({ silent = false } = {}) {
 }
 
 async function handleVote(poll, option) {
-  if (!session.isAttendeeVerified) {
+  if (!canAccess.value) {
     ui.showToast('oy vermek için önce yaka kartı kodunuzla giriş yapın', 'warn')
     return
   }
@@ -202,19 +206,19 @@ function startSubscription() {
     unsubscribe()
     unsubscribe = null
   }
-  if (!session.isAttendeeVerified || !program.event?.id) return
+  if (!canAccess.value || !program.event?.id) return
   unsubscribe = subscribePolls(program.event.id, handleRealtimePollPing)
 }
 
 watch(
-  [() => session.isAttendeeVerified, () => program.event?.id],
-  ([verified, eventId], [prevVerified, prevEventId]) => {
-    if (verified && eventId) {
-      if (!prevVerified || eventId !== prevEventId) {
+  [canAccess, () => program.event?.id],
+  ([allowed, eventId], [prevAllowed, prevEventId]) => {
+    if (allowed && eventId) {
+      if (!prevAllowed || eventId !== prevEventId) {
         load({ silent: polls.value.length > 0 })
         startSubscription()
       }
-    } else if (!verified) {
+    } else if (!allowed) {
       polls.value = []
       if (unsubscribe) {
         unsubscribe()
@@ -229,7 +233,7 @@ function handleVisibilityResume() {
     hiddenAt = Date.now()
     return
   }
-  if (!session.isAttendeeVerified) return
+  if (!canAccess.value) return
   const now = Date.now()
   // Sekme arka planda kaldıysa (ör. başka uygulama/sekme) dönünce tek seferlik sessiz eşitleme yap
   if (hiddenAt && now - hiddenAt >= 1500 && now - lastResumeLoadAt >= 2000) {
@@ -242,11 +246,11 @@ function handleVisibilityResume() {
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityResume)
   unsubReconnect = onBusReconnect(() => {
-    if (session.isAttendeeVerified) {
+    if (canAccess.value) {
       load({ silent: true })
     }
   })
-  if (session.isAttendeeVerified) {
+  if (canAccess.value) {
     await load()
     startSubscription()
   }
@@ -261,7 +265,7 @@ onUnmounted(() => {
 
 <template>
   <section class="poll-pivot">
-    <div v-if="!session.isAttendeeVerified" class="zune-gate">
+    <div v-if="!canAccess" class="zune-gate">
       <h2 class="zune-heading">{{ t('common.loginRequired') }}</h2>
       <p class="zune-gate__desc">
         {{ t('poll.gateDesc') }}
