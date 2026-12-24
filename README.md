@@ -1,6 +1,5 @@
 # MedAB Companion
 
-Etkinlik günü için baştan tasarlandı.
 
 **MedAB Companion**, 150 ile 400 arasındaki eşzamanlı katılımcının bulunduğu salon etkinlikleri için geliştirilmiş aşamalı web uygulamasıdır (PWA). Katılımcı deneyimini ve görevli operasyonunu tek kod tabanında, ancak birbirinden tamamen yalıtılmış iki ayrı yüzeyde çalıştırır.
 
